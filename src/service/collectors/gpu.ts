@@ -5,7 +5,7 @@ import { readText, run } from './exec.ts';
 import { parseAmdCards, parseIoreg, parseNvidiaSmi, parseWindowsGpu, type AmdCard } from './parse-gpu.ts';
 import { createGpuLoop, NVIDIA_SMI_WIN32 } from './windows.ts';
 
-const NVIDIA_ARGS = ['--query-gpu=name,utilization.gpu,memory.used,memory.total', '--format=csv,noheader,nounits'];
+const NVIDIA_ARGS = ['--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.limit', '--format=csv,noheader,nounits'];
 const WINDOWS_FIRST_SAMPLE_MS = 8_000;
 
 export type GpuCollector = {

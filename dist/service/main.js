@@ -696,6 +696,7 @@ import { readdir as readdir2 } from "node:fs/promises";
 
 // src/service/collectors/parse-gpu.ts
 var MIB2 = 1024 * 1024;
+var NO_SENSORS = { temperature: null, power: null, powerLimit: null };
 var percent = (value) => value === null || !Number.isFinite(value) ? null : Math.min(100, Math.max(0, value));
 var numberOrNull = (text) => {
   if (text === undefined)
@@ -719,7 +720,8 @@ var parseIoreg = (text) => {
       name: model?.[1] ?? model?.[2] ?? className,
       utilization: percent(read("Device Utilization %") ?? read("GPU Activity(%)")),
       memUsed: read("In use system memory") ?? read("vramUsedBytes"),
-      memTotal: null
+      memTotal: null,
+      ...NO_SENSORS
     });
   }
   return devices;
@@ -730,8 +732,11 @@ var parseNvidiaSmi = (text) => {
     if (!line.trim())
       continue;
     const parts = line.split(",").map((part) => part.trim());
-    if (parts.length < 4)
+    if (parts.length < 7)
       continue;
+    const powerLimit = numberOrNull(parts.pop());
+    const power = numberOrNull(parts.pop());
+    const temperature = numberOrNull(parts.pop());
     const total = numberOrNull(parts.pop());
     const used = numberOrNull(parts.pop());
     const utilization = numberOrNull(parts.pop());
@@ -739,7 +744,10 @@ var parseNvidiaSmi = (text) => {
       name: parts.join(", ") || "NVIDIA GPU",
       utilization: percent(utilization),
       memUsed: used === null ? null : used * MIB2,
-      memTotal: total === null ? null : total * MIB2
+      memTotal: total === null ? null : total * MIB2,
+      temperature,
+      power,
+      powerLimit
     });
   }
   return devices;
@@ -748,7 +756,8 @@ var parseAmdCards = (cards) => cards.filter((card) => card.vendor?.trim() === "0
   name: `AMD GPU (${card.card})`,
   utilization: percent(numberOrNull(card.busy ?? undefined)),
   memUsed: numberOrNull(card.vramUsed ?? undefined),
-  memTotal: numberOrNull(card.vramTotal ?? undefined)
+  memTotal: numberOrNull(card.vramTotal ?? undefined),
+  ...NO_SENSORS
 }));
 var asArray = (value) => {
   if (Array.isArray(value))
@@ -798,12 +807,13 @@ var parseWindowsGpu = (line) => {
     name: devices.length === 1 ? "GPU" : `GPU ${index + 1}`,
     utilization: percent(entry.utilization),
     memUsed: entry.memUsed,
-    memTotal: null
+    memTotal: null,
+    ...NO_SENSORS
   }));
 };
 
 // src/service/collectors/gpu.ts
-var NVIDIA_ARGS = ["--query-gpu=name,utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"];
+var NVIDIA_ARGS = ["--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.limit", "--format=csv,noheader,nounits"];
 var WINDOWS_FIRST_SAMPLE_MS = 8000;
 var found = (devices) => devices.length > 0 ? { status: "ok", devices } : unavailable("no-device");
 var readNvidia = async (commands) => {

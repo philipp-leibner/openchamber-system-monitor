@@ -4,6 +4,9 @@ import type { GpuDevice } from '../../shared/stats.ts';
 
 const MIB = 1024 * 1024;
 
+/** For sources that report neither temperature nor power. */
+const NO_SENSORS = { temperature: null, power: null, powerLimit: null };
+
 const percent = (value: number | null): number | null =>
   value === null || !Number.isFinite(value) ? null : Math.min(100, Math.max(0, value));
 
@@ -34,19 +37,23 @@ export const parseIoreg = (text: string): GpuDevice[] => {
       utilization: percent(read('Device Utilization %') ?? read('GPU Activity(%)')),
       memUsed: read('In use system memory') ?? read('vramUsedBytes'),
       memTotal: null,
+      ...NO_SENSORS,
     });
   }
   return devices;
 };
 
-/** `nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits` (MiB). */
+/** `nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.limit --format=csv,noheader,nounits` (MiB, °C, W). */
 export const parseNvidiaSmi = (text: string): GpuDevice[] => {
   const devices: GpuDevice[] = [];
   for (const line of text.split(/\r?\n/)) {
     if (!line.trim()) continue;
     const parts = line.split(',').map((part) => part.trim());
-    // The name may itself contain commas; the three numbers are always last.
-    if (parts.length < 4) continue;
+    // The name may itself contain commas; the six numbers are always last.
+    if (parts.length < 7) continue;
+    const powerLimit = numberOrNull(parts.pop());
+    const power = numberOrNull(parts.pop());
+    const temperature = numberOrNull(parts.pop());
     const total = numberOrNull(parts.pop());
     const used = numberOrNull(parts.pop());
     const utilization = numberOrNull(parts.pop());
@@ -55,6 +62,9 @@ export const parseNvidiaSmi = (text: string): GpuDevice[] => {
       utilization: percent(utilization),
       memUsed: used === null ? null : used * MIB,
       memTotal: total === null ? null : total * MIB,
+      temperature,
+      power,
+      powerLimit,
     });
   }
   return devices;
@@ -77,6 +87,7 @@ export const parseAmdCards = (cards: AmdCard[]): GpuDevice[] =>
       utilization: percent(numberOrNull(card.busy ?? undefined)),
       memUsed: numberOrNull(card.vramUsed ?? undefined),
       memTotal: numberOrNull(card.vramTotal ?? undefined),
+      ...NO_SENSORS,
     }));
 
 const asArray = (value: unknown): unknown[] => {
@@ -136,5 +147,6 @@ export const parseWindowsGpu = (line: string): GpuDevice[] | null => {
     utilization: percent(entry.utilization),
     memUsed: entry.memUsed,
     memTotal: null,
+    ...NO_SENSORS,
   }));
 };

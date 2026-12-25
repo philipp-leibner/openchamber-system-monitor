@@ -21,6 +21,12 @@ export const formatPercent = (value: number, locale: string): string =>
 export const formatNumber = (value: number, locale: string, digits = 2): string =>
   new Intl.NumberFormat(locale, { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(value);
 
+export const formatCelsius = (value: number, locale: string): string =>
+  new Intl.NumberFormat(locale, { style: 'unit', unit: 'celsius', maximumFractionDigits: 0 }).format(value);
+
+export const formatWatts = (value: number, locale: string): string =>
+  `${new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(value)} W`;
+
 export const formatCores = (value: number, locale: string): string =>
   new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
 

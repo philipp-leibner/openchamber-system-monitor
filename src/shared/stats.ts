@@ -42,6 +42,11 @@ export type GpuDevice = {
   utilization: number | null;
   memUsed: number | null;
   memTotal: number | null;
+  /** Degrees Celsius. */
+  temperature: number | null;
+  /** Watts drawn now, and the board's limit. */
+  power: number | null;
+  powerLimit: number | null;
 };
 
 export type GpuStats = { status: 'ok'; devices: GpuDevice[] };

@@ -3,7 +3,7 @@ import { mountBadge, mountBanner, mountSpinner } from '@openchamber/sdk/ui';
 
 import { format, type Messages } from '../i18n/messages.ts';
 import { blockedText } from '../frame/blocked.ts';
-import { describeUnavailable, diskName, formatBytes, formatCores, formatNumber, formatPercent } from '../frame/format.ts';
+import { describeUnavailable, diskName, formatBytes, formatCelsius, formatCores, formatNumber, formatPercent, formatWatts } from '../frame/format.ts';
 import { startFrame } from '../frame/host.ts';
 import { sparkline, SPARKLINE_CSS } from '../frame/sparkline.ts';
 import { BASE_CSS, createMeter, element, installStyle } from '../frame/ui.ts';
@@ -154,6 +154,13 @@ const gpuSection = (gpus: GpuStats | Unavailable, stats: Stats, t: Messages, loc
     } else if (device.memUsed !== null) {
       block.append(element('div', 'caption', `${t.memory}: ${format(t.inUse, { used: formatBytes(device.memUsed, locale) })}`));
     }
+    const sensors: string[] = [];
+    if (device.temperature !== null) sensors.push(formatCelsius(device.temperature, locale));
+    if (device.power !== null) {
+      const used = formatWatts(device.power, locale);
+      sensors.push(device.powerLimit === null ? used : format(t.usedOfTotal, { used, total: formatWatts(device.powerLimit, locale) }));
+    }
+    if (sensors.length > 0) block.append(element('div', 'caption', sensors.join(' · ')));
     node.append(block);
   }
   if (stats.history.gpu.some((point) => point !== null)) {

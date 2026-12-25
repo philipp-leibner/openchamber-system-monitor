@@ -99,7 +99,7 @@ describe('cpu', () => {
 describe('gpu', () => {
   test('ioreg on Apple Silicon', () => {
     expect(parseIoreg(fixture('darwin-ioreg-apple-silicon.txt'))).toEqual([
-      { name: 'Apple M5 Pro', utilization: 37, memUsed: 989822976, memTotal: null },
+      { name: 'Apple M5 Pro', utilization: 37, memUsed: 989822976, memTotal: null, temperature: null, power: null, powerLimit: null },
     ]);
   });
 
@@ -109,8 +109,8 @@ describe('gpu', () => {
 
   test('nvidia-smi, including a name with a comma and [N/A]', () => {
     expect(parseNvidiaSmi(fixture('nvidia-smi-two.txt'))).toEqual([
-      { name: 'NVIDIA GeForce RTX 4090', utilization: 87, memUsed: 20480 * MIB, memTotal: 24564 * MIB },
-      { name: 'NVIDIA RTX A6000, Ada', utilization: null, memUsed: 1024 * MIB, memTotal: 49140 * MIB },
+      { name: 'NVIDIA GeForce RTX 4090', utilization: 87, memUsed: 20480 * MIB, memTotal: 24564 * MIB, temperature: 71, power: 312.45, powerLimit: 450 },
+      { name: 'NVIDIA RTX A6000, Ada', utilization: null, memUsed: 1024 * MIB, memTotal: 49140 * MIB, temperature: 40, power: null, powerLimit: null },
     ]);
     expect(parseNvidiaSmi('')).toEqual([]);
   });
@@ -119,13 +119,13 @@ describe('gpu', () => {
     expect(parseAmdCards([
       { card: 'card0', vendor: '0x1002\n', busy: '42\n', vramUsed: '1048576\n', vramTotal: '8589934592\n' },
       { card: 'card1', vendor: '0x8086\n', busy: null, vramUsed: null, vramTotal: null },
-    ])).toEqual([{ name: 'AMD GPU (card0)', utilization: 42, memUsed: 1048576, memTotal: 8589934592 }]);
+    ])).toEqual([{ name: 'AMD GPU (card0)', utilization: 42, memUsed: 1048576, memTotal: 8589934592, temperature: null, power: null, powerLimit: null }]);
   });
 
   test('Windows WMI sums 3D engines per adapter', () => {
     expect(parseWindowsGpu(fixture('windows-gpu.json'))).toEqual([
-      { name: 'GPU 1', utilization: 43, memUsed: 2147483648, memTotal: null },
-      { name: 'GPU 2', utilization: 0, memUsed: 0, memTotal: null },
+      { name: 'GPU 1', utilization: 43, memUsed: 2147483648, memTotal: null, temperature: null, power: null, powerLimit: null },
+      { name: 'GPU 2', utilization: 0, memUsed: 0, memTotal: null, temperature: null, power: null, powerLimit: null },
     ]);
   });
 
@@ -137,7 +137,7 @@ describe('gpu', () => {
       ],
       memory: { Name: 'luid_0x0_0x1_phys_0', DedicatedUsage: 5 },
     });
-    expect(parseWindowsGpu(line)).toEqual([{ name: 'GPU', utilization: 100, memUsed: 5, memTotal: null }]);
+    expect(parseWindowsGpu(line)).toEqual([{ name: 'GPU', utilization: 100, memUsed: 5, memTotal: null, temperature: null, power: null, powerLimit: null }]);
   });
 
   test('Windows WMI without GPU classes and broken lines', () => {

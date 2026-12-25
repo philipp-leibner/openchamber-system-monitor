@@ -22,7 +22,7 @@ const cpuOk = (total: number): CpuStats => ({
 });
 const memoryOk = (used: number, total = 100): MemoryStats => ({ status: 'ok', used, total, swapUsed: null, swapTotal: null });
 const gpuOk = (utilization: number | null): GpuStats => ({
-  status: 'ok', devices: [{ name: 'GPU', utilization, memUsed: null, memTotal: null }],
+  status: 'ok', devices: [{ name: 'GPU', utilization, memUsed: null, memTotal: null, temperature: null, power: null, powerLimit: null }],
 });
 const ioOk = (busy: number): IoStats => ({
   status: 'ok', devices: [{ name: 'sda', mounts: ['/'], readBytes: 0, writeBytes: 0, busy }],
