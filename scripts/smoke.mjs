@@ -104,5 +104,10 @@ if (process.env.EXPECT_MEMORY_TOTAL && stats.memory.total !== Number(process.env
   fail(`memory total is ${stats.memory.total}`);
 }
 
+const { status: processStatus, body: processes } = await get('/processes');
+if (processStatus !== 200) fail(`/processes answered ${processStatus}`);
+if (processes.status !== (process.platform === 'linux' ? 'ok' : 'unavailable')) fail(`processes is ${processes.status}`);
+if (!process.env.CI) console.log(JSON.stringify(processes, null, 2));
+
 child.kill();
 console.log('SMOKE OK');

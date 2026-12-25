@@ -39,6 +39,8 @@ export type Messages = {
   diskIo: string;
   diskRates: string;
   ioWait: string;
+  topCpu: string;
+  topGpu: string;
 };
 
 const en: Messages = {
@@ -80,6 +82,8 @@ const en: Messages = {
   diskIo: 'Disk I/O',
   diskRates: 'Read {read}/s · Write {write}/s',
   ioWait: 'I/O wait {value}',
+  topCpu: 'Processes by CPU',
+  topGpu: 'Processes by GPU memory',
 };
 
 const de: Messages = {
@@ -121,6 +125,8 @@ const de: Messages = {
   diskIo: 'Laufwerks-I/O',
   diskRates: 'Lesen {read}/s · Schreiben {write}/s',
   ioWait: 'I/O-Wartezeit {value}',
+  topCpu: 'Prozesse nach CPU',
+  topGpu: 'Prozesse nach GPU-Speicher',
 };
 
 const es: Messages = {
@@ -162,6 +168,8 @@ const es: Messages = {
   diskIo: 'E/S de disco',
   diskRates: 'Lectura {read}/s · Escritura {write}/s',
   ioWait: 'Espera de E/S {value}',
+  topCpu: 'Procesos por CPU',
+  topGpu: 'Procesos por memoria de GPU',
 };
 
 const fr: Messages = {
@@ -203,6 +211,8 @@ const fr: Messages = {
   diskIo: 'E/S disque',
   diskRates: 'Lecture {read}/s · Écriture {write}/s',
   ioWait: 'Attente E/S {value}',
+  topCpu: 'Processus par CPU',
+  topGpu: 'Processus par mémoire GPU',
 };
 
 const ja: Messages = {
@@ -244,6 +254,8 @@ const ja: Messages = {
   diskIo: 'ディスク I/O',
   diskRates: '読み取り {read}/s · 書き込み {write}/s',
   ioWait: 'I/O 待ち {value}',
+  topCpu: 'CPU 使用率の高いプロセス',
+  topGpu: 'GPU メモリ使用量の多いプロセス',
 };
 
 const ko: Messages = {
@@ -285,6 +297,8 @@ const ko: Messages = {
   diskIo: '디스크 I/O',
   diskRates: '읽기 {read}/s · 쓰기 {write}/s',
   ioWait: 'I/O 대기 {value}',
+  topCpu: 'CPU 사용량별 프로세스',
+  topGpu: 'GPU 메모리별 프로세스',
 };
 
 const nl: Messages = {
@@ -326,6 +340,8 @@ const nl: Messages = {
   diskIo: 'Schijf-I/O',
   diskRates: 'Lezen {read}/s · Schrijven {write}/s',
   ioWait: 'I/O-wachttijd {value}',
+  topCpu: 'Processen op CPU',
+  topGpu: 'Processen op GPU-geheugen',
 };
 
 const pl: Messages = {
@@ -367,6 +383,8 @@ const pl: Messages = {
   diskIo: 'We/wy dysku',
   diskRates: 'Odczyt {read}/s · Zapis {write}/s',
   ioWait: 'Oczekiwanie na we/wy {value}',
+  topCpu: 'Procesy według CPU',
+  topGpu: 'Procesy według pamięci GPU',
 };
 
 const ptBR: Messages = {
@@ -408,6 +426,8 @@ const ptBR: Messages = {
   diskIo: 'E/S de disco',
   diskRates: 'Leitura {read}/s · Gravação {write}/s',
   ioWait: 'Espera de E/S {value}',
+  topCpu: 'Processos por CPU',
+  topGpu: 'Processos por memória da GPU',
 };
 
 const tr: Messages = {
@@ -449,6 +469,8 @@ const tr: Messages = {
   diskIo: 'Disk G/Ç',
   diskRates: 'Okuma {read}/s · Yazma {write}/s',
   ioWait: 'G/Ç bekleme {value}',
+  topCpu: 'CPU kullanımına göre işlemler',
+  topGpu: 'GPU belleğine göre işlemler',
 };
 
 const uk: Messages = {
@@ -490,6 +512,8 @@ const uk: Messages = {
   diskIo: 'Диск I/O',
   diskRates: 'Читання {read}/s · Запис {write}/s',
   ioWait: 'Очікування I/O {value}',
+  topCpu: 'Процеси за CPU',
+  topGpu: 'Процеси за пам’яттю GPU',
 };
 
 const zhCN: Messages = {
@@ -531,6 +555,8 @@ const zhCN: Messages = {
   diskIo: '磁盘 I/O',
   diskRates: '读取 {read}/s · 写入 {write}/s',
   ioWait: 'I/O 等待 {value}',
+  topCpu: '按 CPU 排序的进程',
+  topGpu: '按 GPU 内存排序的进程',
 };
 
 const zhTW: Messages = {
@@ -572,6 +598,8 @@ const zhTW: Messages = {
   diskIo: '磁碟 I/O',
   diskRates: '讀取 {read}/s · 寫入 {write}/s',
   ioWait: 'I/O 等待 {value}',
+  topCpu: '依 CPU 排序的處理程序',
+  topGpu: '依 GPU 記憶體排序的處理程序',
 };
 
 export const LOCALES = {

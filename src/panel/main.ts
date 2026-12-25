@@ -5,16 +5,20 @@ import { format, type Messages } from '../i18n/messages.ts';
 import { blockedText } from '../frame/blocked.ts';
 import { describeUnavailable, diskName, formatBytes, formatCelsius, formatCores, formatNumber, formatPercent, formatWatts } from '../frame/format.ts';
 import { startFrame } from '../frame/host.ts';
+import { readProcesses } from '../frame/read-stats.ts';
+import { startSidePoller } from '../frame/side-poller.ts';
 import { sparkline, SPARKLINE_CSS } from '../frame/sparkline.ts';
 import { BASE_CSS, createMeter, element, installStyle } from '../frame/ui.ts';
 import {
   diskPercent,
   levelForPercent,
+  PROCESS_INTERVAL_MS,
   type CpuStats,
   type DiskStats,
   type GpuStats,
   type IoStats,
   type MemoryStats,
+  type ProcessStats,
   type Stats,
   type Unavailable,
   type Warning,
@@ -31,6 +35,9 @@ h2 .sub{font-weight:400;color:var(--oc-muted);overflow:hidden;text-overflow:elli
 .cores{display:grid;gap:2px;height:28px;align-items:end}
 .core{background:color-mix(in srgb,var(--oc-primary) 22%,transparent);border-radius:2px 2px 0 0;height:100%;position:relative;overflow:hidden}
 .core>i{position:absolute;left:0;right:0;bottom:0;background:var(--oc-primary)}
+.rows{display:flex;flex-direction:column;gap:2px;font-size:11px}
+.rows .meter-head{gap:8px}
+.rows .title{color:var(--oc-muted)}
 .device{display:flex;flex-direction:column;gap:6px}
 .device+.device{margin-top:6px}
 .top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -58,6 +65,22 @@ const warningText = (warning: Warning, stats: Stats, t: Messages): string => {
   if (warning.kind === 'memory') return t.warnMemory;
   const disk = stats.disks.status === 'ok' ? stats.disks.items.find((item) => item.mount === warning.target) : undefined;
   return format(t.warnDisk, { target: disk ? diskName(disk, t) : warning.target ?? t.disk });
+};
+
+/** Arrives on its own, slower schedule; the next `/stats` render shows it. */
+let processes: ProcessStats | Unavailable | null = null;
+
+const processRows = (title: string, rows: { name: string; count: number; value: string }[]): HTMLElement => {
+  const node = element('div', 'rows');
+  node.append(element('div', 'title', title));
+  for (const { name, count, value } of rows) {
+    const row = element('div', 'meter-head');
+    const label = element('span', 'meter-label', count > 1 ? `${name} ×${count}` : name);
+    label.title = name;
+    row.append(label, element('span', 'meter-value', value));
+    node.append(row);
+  }
+  return node;
 };
 
 const cpuSection = (cpu: CpuStats | Unavailable, stats: Stats, t: Messages, locale: string): HTMLElement => {
@@ -98,6 +121,9 @@ const cpuSection = (cpu: CpuStats | Unavailable, stats: Stats, t: Messages, loca
       cores.append(core);
     });
     node.append(cores);
+  }
+  if (processes?.status === 'ok' && processes.cpu.length > 0) {
+    node.append(processRows(t.topCpu, processes.cpu.map((row) => ({ ...row, value: formatPercent(row.percent, locale, 1) }))));
   }
   return node;
 };
@@ -169,6 +195,12 @@ const gpuSection = (gpus: GpuStats | Unavailable, stats: Stats, t: Messages, loc
     caption.append(element('span', '', t.history));
     node.append(caption);
   }
+  if (processes?.status === 'ok' && processes.gpu.length > 0) {
+    node.append(processRows(t.topGpu, processes.gpu.map((row) => ({
+      ...row,
+      value: row.memory === null ? t.notAvailable : formatBytes(row.memory, locale),
+    }))));
+  }
   return node;
 };
 
@@ -224,7 +256,7 @@ const ioSection = (io: IoStats | Unavailable, stats: Stats, t: Messages, locale:
   return node;
 };
 
-startFrame(({ state, t, locale, retry }) => {
+const host = startFrame(({ state, t, locale, retry }) => {
   if (state.kind === 'loading') {
     const note = element('div', 'center');
     mountSpinner(note, { size: 'sm', label: t.measuring });
@@ -276,3 +308,5 @@ startFrame(({ state, t, locale, retry }) => {
   );
   root.replaceChildren(...nodes.filter((node) => node.childNodes.length > 0));
 });
+
+startSidePoller(host, '/processes', PROCESS_INTERVAL_MS, readProcesses, (value) => { processes = value; });

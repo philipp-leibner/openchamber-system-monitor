@@ -6,6 +6,7 @@ import { createCpuMemCollector } from './collectors/cpu-mem.ts';
 import { createDiskIoCollector } from './collectors/disk-io.ts';
 import { readDisks } from './collectors/disks.ts';
 import { createGpuCollector } from './collectors/gpu.ts';
+import { createProcessCollector } from './collectors/processes.ts';
 import { currentPlatform, detectContainer } from './env.ts';
 import { createSampler } from './sampler.ts';
 
@@ -20,9 +21,12 @@ const platform = currentPlatform();
 const container = await detectContainer(platform);
 const now = () => Date.now();
 
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const processes = createProcessCollector(platform, now, wait);
+
 const sampler = createSampler({
   now,
-  wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  wait,
   schedule: (fn, ms) => {
     const timer = setTimeout(fn, ms);
     return () => clearTimeout(timer);
@@ -53,6 +57,13 @@ const server = http.createServer((req, res) => {
   if (pathname === '/stats' && req.method === 'GET') {
     sampler.stats().then(
       (stats) => send(res, 200, stats),
+      () => send(res, 503, { error: 'not-ready' }),
+    );
+    return;
+  }
+  if (pathname === '/processes' && req.method === 'GET') {
+    processes.read().then(
+      (value) => send(res, 200, value),
       () => send(res, 503, { error: 'not-ready' }),
     );
     return;

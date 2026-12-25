@@ -1,4 +1,4 @@
-import type { Stats } from '../shared/stats.ts';
+import type { ProcessStats, Stats, Unavailable } from '../shared/stats.ts';
 
 // Boundary check for the service answer. The service is ours, so this guards
 // against a mismatched version (old service, new frame) rather than an attacker:
@@ -36,6 +36,17 @@ export const isStats = (value: unknown): value is Stats => {
     && isSeries(field(history, 'gpu'))
     && isSeries(field(history, 'io'))
     && Array.isArray(field(value, 'warnings'));
+};
+
+/** The `/processes` answer, or `null` when it is not one. */
+export const readProcesses = (body: string): ProcessStats | Unavailable | null => {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    const valid = isSource(parsed) && hasArray(parsed, 'cpu') && hasArray(parsed, 'gpu');
+    return valid ? parsed as ProcessStats | Unavailable : null;
+  } catch {
+    return null;
+  }
 };
 
 export const readStats = (body: string): Stats | null => {

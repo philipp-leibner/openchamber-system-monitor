@@ -6,6 +6,7 @@ import { diskActivity, parseDiskstats, parseMounts } from '../src/service/collec
 import { darwinDisks, linuxDisks, parseDf, parseWindowsDisks } from '../src/service/collectors/parse-disks.ts';
 import { parseAmdCards, parseIoreg, parseNvidiaSmi, parseWindowsGpu } from '../src/service/collectors/parse-gpu.ts';
 import { parseCgroupMemory, parseMeminfo, parseSwapUsage, parseVmStat } from '../src/service/collectors/parse-memory.ts';
+import { parseComputeApps, parsePidStat, parseTotalTicks, processLabel, topCpu, topGpu } from '../src/service/collectors/parse-processes.ts';
 import { powerShellEnv } from '../src/service/collectors/windows.ts';
 import { looksLikeContainer } from '../src/service/env.ts';
 
@@ -261,5 +262,42 @@ describe('/proc/stat', () => {
     expect(cpuUsage(before, after)?.total).toBe(30);
     expect(ioWaitShare(before, after)).toBe(20);
     expect(ioWaitShare([{ user: 0, nice: 0, sys: 0, idle: 0, irq: 0 }], [{ user: 1, nice: 0, sys: 0, idle: 1, irq: 0 }])).toBeNull();
+  });
+});
+
+describe('processes', () => {
+  test('/proc/<pid>/stat with spaces and parentheses in the name', () => {
+    const tail = 'S 1 1 1 0 -1 4194304 1 0 0 0 250 50 0 0 20 0 1 0 987654 1000 200';
+    expect(parsePidStat(`42 (tmux: (server)) ${tail}`)).toEqual({ comm: 'tmux: (server)', ticks: 300, startTime: 987654 });
+    expect(parsePidStat('')).toBeNull();
+    expect(parsePidStat('42 (short) S 1')).toBeNull();
+  });
+
+  test('total ticks leave out guest time', () => {
+    expect(parseTotalTicks('cpu  10 10 10 10 10 10 10 10 99 99\ncpu0 1 1 1 1 1 1 1 1 1 1\n')).toBe(80);
+    expect(parseTotalTicks('')).toBeNull();
+  });
+
+  test('labels name the script and never carry other arguments', () => {
+    expect(processLabel('python3', '/usr/bin/python3\0-u\0/srv/train.py\0--token\0secret\0')).toBe('python3 train.py');
+    expect(processLabel('python3', 'python3\0-m\0http.server\0')).toBe('python3 http.server');
+    expect(processLabel('python3', 'python3\0-c\0print("secret")\0')).toBe('python3');
+    expect(processLabel('psql', '/usr/bin/psql\0--password=secret\0')).toBe('psql');
+    expect(processLabel('chrome', '/opt/chrome/chrome --type=renderer --key=secret\0')).toBe('chrome');
+    expect(processLabel('kworker/0:1', '')).toBe('kworker/0:1');
+  });
+
+  test('same names share a row, busiest first', () => {
+    expect(topCpu([{ name: 'a', percent: 3 }, { name: 'b', percent: 4 }, { name: 'a', percent: 2 }, { name: 'c', percent: 1 }], 2))
+      .toEqual([{ name: 'a', count: 2, percent: 5 }, { name: 'b', count: 1, percent: 4 }]);
+    expect(topGpu([{ name: 'a', memory: null }, { name: 'b', memory: 5 }, { name: 'a', memory: null }], 5))
+      .toEqual([{ name: 'b', count: 1, memory: 5 }, { name: 'a', count: 2, memory: null }]);
+  });
+
+  test('nvidia-smi compute processes', () => {
+    expect(parseComputeApps('553739, 9488\n599115, [N/A]\n')).toEqual([
+      { pid: 553739, memory: 9488 * MIB }, { pid: 599115, memory: null },
+    ]);
+    expect(parseComputeApps('No running processes found\n')).toEqual([]);
   });
 });

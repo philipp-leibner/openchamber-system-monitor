@@ -15,8 +15,8 @@ export const formatBytes = (bytes: number, locale: string): string => {
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(value)} ${UNITS[unit]}`;
 };
 
-export const formatPercent = (value: number, locale: string): string =>
-  new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(Math.round(value) / 100);
+export const formatPercent = (value: number, locale: string, digits = 0): string =>
+  new Intl.NumberFormat(locale, { style: 'percent', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value / 100);
 
 export const formatNumber = (value: number, locale: string, digits = 2): string =>
   new Intl.NumberFormat(locale, { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(value);

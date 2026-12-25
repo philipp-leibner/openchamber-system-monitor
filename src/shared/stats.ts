@@ -76,6 +76,18 @@ export type DiskActivity = {
 
 export type IoStats = { status: 'ok'; devices: DiskActivity[] };
 
+/** Processes with the same name count as one row. */
+export type CpuProcess = {
+  name: string;
+  count: number;
+  /** 0..100 of the whole machine, like `CpuStats.total`. */
+  percent: number;
+};
+export type GpuProcess = { name: string; count: number; memory: number | null };
+
+/** The `/processes` answer. `gpu` is empty without an NVIDIA GPU. */
+export type ProcessStats = { status: 'ok'; cpu: CpuProcess[]; gpu: GpuProcess[] };
+
 export type WarningKind = 'disk' | 'memory' | 'cpu' | 'gpu';
 export type WarningLevel = 'warn' | 'critical';
 export type Warning = { kind: WarningKind; target: string | null; level: WarningLevel };
@@ -99,6 +111,8 @@ export const SAMPLE_INTERVAL_MS = 2_000;
 export const HISTORY_LENGTH = 60;
 export const IDLE_STOP_MS = 30_000;
 export const DISK_INTERVAL_MS = 30_000;
+export const PROCESS_INTERVAL_MS = 10_000;
+export const PROCESS_LIMIT = 5;
 export const RETRY_UNAVAILABLE_MS = 60_000;
 export const FAILURES_BEFORE_UNAVAILABLE = 3;
 

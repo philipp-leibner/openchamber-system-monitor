@@ -9,6 +9,7 @@ var SAMPLE_INTERVAL_MS = 2000;
 var HISTORY_LENGTH = 60;
 var IDLE_STOP_MS = 30000;
 var DISK_INTERVAL_MS = 30000;
+var PROCESS_LIMIT = 5;
 var RETRY_UNAVAILABLE_MS = 60000;
 var FAILURES_BEFORE_UNAVAILABLE = 3;
 var WARN_PERCENT = 90;
@@ -897,6 +898,154 @@ var createGpuCollector = (platform) => {
   } };
 };
 
+// src/service/collectors/processes.ts
+import { readdir as readdir3 } from "node:fs/promises";
+
+// src/service/collectors/parse-processes.ts
+var MIB3 = 1024 * 1024;
+var MAX_LABEL = 48;
+var INTERPRETER = /^(python[\d.]*|node|bun|deno|ruby|perl|bash|sh|zsh)$/;
+var parsePidStat = (text) => {
+  const open = text.indexOf("(");
+  const close = text.lastIndexOf(")");
+  if (open < 0 || close < open)
+    return null;
+  const fields = text.slice(close + 1).trim().split(/\s+/);
+  const ticks = Number(fields[11]) + Number(fields[12]);
+  const startTime = Number(fields[19]);
+  if (!Number.isFinite(ticks) || !Number.isFinite(startTime))
+    return null;
+  return { comm: text.slice(open + 1, close), ticks, startTime };
+};
+var parseTotalTicks = (text) => {
+  const line = /^cpu +(.+)$/m.exec(text)?.[1];
+  if (!line)
+    return null;
+  const total = line.trim().split(/\s+/).slice(0, 8).reduce((sum, value) => sum + Number(value), 0);
+  return Number.isFinite(total) ? total : null;
+};
+var baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
+var processLabel = (comm, cmdline) => {
+  const args = cmdline.split("\x00").filter((arg) => arg !== "");
+  const first = args[0];
+  if (!first)
+    return comm;
+  const program = args.length === 1 ? baseName(first.split(/\s+[-/]/)[0] ?? first) : baseName(first);
+  let label = program || comm;
+  if (INTERPRETER.test(program)) {
+    for (let index = 1;index < args.length; index++) {
+      const arg = args[index] ?? "";
+      if (arg === "-c" || arg === "-e")
+        break;
+      if (arg === "-m") {
+        label = `${program} ${args[index + 1] ?? ""}`.trim();
+        break;
+      }
+      if (arg.startsWith("-"))
+        continue;
+      label = `${program} ${baseName(arg)}`;
+      break;
+    }
+  }
+  return label.length > MAX_LABEL ? `${label.slice(0, MAX_LABEL - 1)}…` : label;
+};
+var topCpu = (rows, limit) => {
+  const groups = new Map;
+  for (const { name, percent } of rows) {
+    const group = groups.get(name) ?? { name, count: 0, percent: 0 };
+    group.count += 1;
+    group.percent += percent;
+    groups.set(name, group);
+  }
+  return [...groups.values()].sort((a, b) => b.percent - a.percent).slice(0, limit);
+};
+var topGpu = (rows, limit) => {
+  const groups = new Map;
+  for (const { name, memory } of rows) {
+    const group = groups.get(name) ?? { name, count: 0, memory: null };
+    group.count += 1;
+    if (memory !== null)
+      group.memory = (group.memory ?? 0) + memory;
+    groups.set(name, group);
+  }
+  return [...groups.values()].sort((a, b) => (b.memory ?? 0) - (a.memory ?? 0)).slice(0, limit);
+};
+var parseComputeApps = (text) => {
+  const rows = [];
+  for (const line of text.split(/\r?\n/)) {
+    const match = /^\s*(\d+)\s*,\s*(.+?)\s*$/.exec(line);
+    if (!match?.[1])
+      continue;
+    const memory = Number(match[2]);
+    rows.push({ pid: Number(match[1]), memory: Number.isFinite(memory) ? memory * MIB3 : null });
+  }
+  return rows;
+};
+
+// src/service/collectors/processes.ts
+var PRIME_MS = 500;
+var BASELINE_MAX_MS = 30000;
+var MIN_PERCENT = 0.05;
+var createProcessCollector = (platform, now, wait) => {
+  if (platform !== "linux")
+    return { read: async () => unavailable("unsupported") };
+  let previous = null;
+  let running = null;
+  const readAll = async () => {
+    const total = parseTotalTicks(await readText("/proc/stat") ?? "");
+    if (total === null)
+      return null;
+    const pids = (await readdir3("/proc").catch(() => [])).filter((name) => /^\d+$/.test(name));
+    const processes = new Map;
+    await Promise.all(pids.map(async (pid) => {
+      const stat = parsePidStat(await readText(`/proc/${pid}/stat`) ?? "");
+      if (stat)
+        processes.set(Number(pid), stat);
+    }));
+    return { at: now(), total, processes };
+  };
+  const labelOf = async (pid, comm) => processLabel(comm, await readText(`/proc/${pid}/cmdline`) ?? "");
+  const readGpu = async () => {
+    const result = await run(["nvidia-smi", "/usr/bin/nvidia-smi"], ["--query-compute-apps=pid,used_memory", "--format=csv,noheader,nounits"]);
+    if (!result.ok)
+      return [];
+    const rows = await Promise.all(parseComputeApps(result.stdout).map(async ({ pid, memory }) => {
+      const stat = parsePidStat(await readText(`/proc/${pid}/stat`) ?? "");
+      return { name: await labelOf(pid, stat?.comm ?? `PID ${pid}`), memory };
+    }));
+    return topGpu(rows, PROCESS_LIMIT);
+  };
+  const measure = async () => {
+    if (!previous || now() - previous.at > BASELINE_MAX_MS) {
+      previous = await readAll();
+      await wait(PRIME_MS);
+    }
+    const before = previous;
+    const [after, gpu] = await Promise.all([readAll(), readGpu()]);
+    previous = after;
+    if (!before || !after || after.total <= before.total)
+      return unavailable("failed");
+    const busy = [];
+    for (const [pid, process2] of after.processes) {
+      const old = before.processes.get(pid);
+      const base = old?.startTime === process2.startTime ? old.ticks : 0;
+      const percent = Math.min(100, (process2.ticks - base) / (after.total - before.total) * 100);
+      if (percent >= MIN_PERCENT)
+        busy.push({ pid, comm: process2.comm, percent });
+    }
+    const rows = await Promise.all(busy.map(async ({ pid, comm, percent }) => ({ name: await labelOf(pid, comm), percent })));
+    return { status: "ok", cpu: topCpu(rows, PROCESS_LIMIT), gpu };
+  };
+  return {
+    read: () => {
+      running ??= measure().finally(() => {
+        running = null;
+      });
+      return running;
+    }
+  };
+};
+
 // src/service/env.ts
 import { existsSync } from "node:fs";
 import { readFile as readFile2 } from "node:fs/promises";
@@ -948,7 +1097,7 @@ var evaluateWarnings = (input) => {
 };
 
 // src/service/sampler.ts
-var PRIME_MS = 500;
+var PRIME_MS2 = 500;
 var freshSource = () => ({ value: unavailable("failed"), lastGood: null, failures: 0, retryAt: 0 });
 var settle = (source, result, now) => {
   if (result.status === "ok") {
@@ -1087,7 +1236,7 @@ var createSampler = (deps) => {
       await Promise.all([deps.cpuMem.prime(), deps.io.prime()].map((primed) => primed.catch(() => {
         return;
       })));
-      await deps.wait(PRIME_MS);
+      await deps.wait(PRIME_MS2);
       if (current !== generation)
         return;
       await tick(current);
@@ -1121,9 +1270,11 @@ if (!port || !token) {
 var platform = currentPlatform();
 var container = await detectContainer(platform);
 var now = () => Date.now();
+var wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+var processes = createProcessCollector(platform, now, wait);
 var sampler = createSampler({
   now,
-  wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  wait,
   schedule: (fn, ms) => {
     const timer = setTimeout(fn, ms);
     return () => clearTimeout(timer);
@@ -1151,6 +1302,10 @@ var server = http.createServer((req, res) => {
   }
   if (pathname === "/stats" && req.method === "GET") {
     sampler.stats().then((stats) => send(res, 200, stats), () => send(res, 503, { error: "not-ready" }));
+    return;
+  }
+  if (pathname === "/processes" && req.method === "GET") {
+    processes.read().then((value) => send(res, 200, value), () => send(res, 503, { error: "not-ready" }));
     return;
   }
   send(res, 404, { error: "not-found" });
