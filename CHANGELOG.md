@@ -7,6 +7,7 @@ Needs OpenChamber 2.7.0 or newer.
 - Linux: read and write speed and busy time of every physical disk, with a two-minute chart. The Work Status section shows the busiest disk.
 - Linux: a chart of the last 24 hours for CPU, memory, GPU and disk activity. The service keeps running and measures every 10 seconds while no view is open.
 - Linux: the processes that use the most CPU and GPU memory.
+- Every CPU core has its number and value in the panel. Machines with more than 64 cores keep the narrow bars.
 - NVIDIA: temperature and power.
 - Linux: I/O wait. CPU usage no longer reads too high while cores wait for a disk.
 

@@ -41,6 +41,11 @@ h2 .sub{font-weight:400;color:var(--oc-muted);overflow:hidden;text-overflow:elli
 .rows{display:flex;flex-direction:column;gap:2px;font-size:11px}
 .rows .meter-head{gap:8px}
 .rows .title{color:var(--oc-muted)}
+.core-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:3px}
+.core-cell{position:relative;display:flex;justify-content:space-between;gap:4px;padding:1px 5px;border-radius:3px;overflow:hidden;font-size:10px;background:color-mix(in srgb,var(--oc-primary) 10%,transparent)}
+.core-cell>i{position:absolute;inset:0 auto 0 0;background:color-mix(in srgb,var(--oc-primary) 45%,transparent)}
+.core-cell>span{position:relative}
+.core-cell>.muted{color:inherit;opacity:.75}
 .device{display:flex;flex-direction:column;gap:6px}
 .device+.device{margin-top:6px}
 .top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -87,6 +92,23 @@ const processRows = (title: string, rows: { name: string; count: number; value: 
   return node;
 };
 
+/** Above this many cores, numbered cells would push everything else off the panel. */
+const MAX_CORE_CELLS = 64;
+
+const coreCells = (perCore: number[], t: Messages, locale: string): HTMLElement => {
+  const grid = element('div', 'core-grid');
+  grid.setAttribute('role', 'group');
+  grid.setAttribute('aria-label', t.perCore);
+  perCore.forEach((value, index) => {
+    const cell = element('div', 'core-cell');
+    const fill = element('i');
+    fill.style.width = `${Math.round(value)}%`;
+    cell.append(fill, element('span', 'muted', String(index + 1)), element('span', '', formatPercent(value, locale)));
+    grid.append(cell);
+  });
+  return grid;
+};
+
 const cpuSection = (cpu: CpuStats | Unavailable, stats: Stats, t: Messages, locale: string): HTMLElement => {
   const node = section(t.cpu, cpu.status === 'ok' ? cpu.model : null);
   if (cpu.status !== 'ok') {
@@ -111,7 +133,9 @@ const cpuSection = (cpu: CpuStats | Unavailable, stats: Stats, t: Messages, loca
   }
   node.append(caption);
   if (cpu.iowait !== null) node.append(element('div', 'caption', format(t.ioWait, { value: formatPercent(cpu.iowait, locale) })));
-  if (cpu.perCore.length > 1) {
+  if (cpu.perCore.length > 1 && cpu.perCore.length <= MAX_CORE_CELLS) {
+    node.append(element('div', 'caption', t.perCore), coreCells(cpu.perCore, t, locale));
+  } else if (cpu.perCore.length > 1) {
     const cores = element('div', 'cores');
     cores.style.gridTemplateColumns = `repeat(${cpu.perCore.length}, minmax(0, 1fr))`;
     cores.setAttribute('role', 'img');
