@@ -7,6 +7,7 @@ import { describeUnavailable, formatPercent } from '../frame/format.ts';
 import { startFrame } from '../frame/host.ts';
 import { BASE_CSS, element, installStyle, toneFor } from '../frame/ui.ts';
 import {
+  busiestDisk,
   busiestGpu,
   diskPercent,
   fullestDisk,
@@ -69,6 +70,10 @@ const lines = (stats: Stats, t: Messages): Line[] => {
       percent: diskPercent(disk),
       level: levelOf(warnings, 'disk', disk.mount),
     });
+  }
+  const active = busiestDisk(stats.io);
+  if (active) {
+    result.push({ name: t.diskIo, title: [active.name, ...active.mounts].join(' '), percent: active.busy, level: null });
   }
   return result;
 };

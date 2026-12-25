@@ -1,4 +1,5 @@
 import {
+  busiestDisk,
   busiestGpu,
   DISK_INTERVAL_MS,
   FAILURES_BEFORE_UNAVAILABLE,
@@ -11,12 +12,14 @@ import {
   type Disk,
   type DiskStats,
   type GpuStats,
+  type IoStats,
   type MemoryStats,
   type Platform,
   type Stats,
   type Unavailable,
 } from '../shared/stats.ts';
 import type { CpuMemCollector } from './collectors/cpu-mem.ts';
+import type { DiskIoCollector } from './collectors/disk-io.ts';
 import type { GpuCollector } from './collectors/gpu.ts';
 import { evaluateWarnings } from './warnings.ts';
 
@@ -32,6 +35,7 @@ export type SamplerDeps = {
   container: boolean;
   cpuMem: CpuMemCollector;
   gpu: GpuCollector;
+  io: DiskIoCollector;
   disks: () => Promise<Disk[] | Unavailable>;
 };
 
@@ -98,18 +102,22 @@ export const createSampler = (deps: SamplerDeps): Sampler => {
   let memory = freshSource<MemoryStats>();
   let gpu = freshSource<GpuStats>();
   let disks = freshSource<DiskStats>();
+  let io = freshSource<IoStats>();
   let disksDueAt = 0;
   let cpuHistory: (number | null)[] = [];
   let gpuHistory: (number | null)[] = [];
+  let ioHistory: (number | null)[] = [];
 
   const reset = () => {
     cpu = freshSource();
     memory = freshSource();
     gpu = freshSource();
     disks = freshSource();
+    io = freshSource();
     disksDueAt = 0;
     cpuHistory = [];
     gpuHistory = [];
+    ioHistory = [];
     snapshot = null;
   };
 
@@ -126,10 +134,11 @@ export const createSampler = (deps: SamplerDeps): Sampler => {
   const tick = async (current: number) => {
     const now = deps.now();
     const readDisks = due(disks, now) && now >= disksDueAt;
-    const [cpuResult, memoryResult, gpuResult, diskResult] = await Promise.all([
+    const [cpuResult, memoryResult, gpuResult, ioResult, diskResult] = await Promise.all([
       due(cpu, now) ? safely(deps.cpuMem.cpu) : null,
       due(memory, now) ? safely(deps.cpuMem.memory) : null,
       due(gpu, now) ? safely(deps.gpu.read) : null,
+      due(io, now) ? safely(deps.io.read) : null,
       readDisks ? safely(deps.disks) : null,
     ]);
     if (current !== generation) return;
@@ -137,6 +146,7 @@ export const createSampler = (deps: SamplerDeps): Sampler => {
     if (cpuResult) settle(cpu, cpuResult, settledAt);
     if (memoryResult) settle(memory, memoryResult, settledAt);
     if (gpuResult) settle(gpu, gpuResult, settledAt);
+    if (ioResult) settle(io, ioResult, settledAt);
     if (diskResult) {
       settle(disks, Array.isArray(diskResult) ? { status: 'ok', items: diskResult, sampledAt: settledAt } : diskResult, settledAt);
       disksDueAt = settledAt + DISK_INTERVAL_MS;
@@ -144,6 +154,7 @@ export const createSampler = (deps: SamplerDeps): Sampler => {
 
     pushHistory(cpuHistory, cpu.value.status === 'ok' ? cpu.value.total : null);
     pushHistory(gpuHistory, busiestGpu(gpu.value));
+    pushHistory(ioHistory, busiestDisk(io.value)?.busy ?? null);
     snapshot = {
       sampledAt: settledAt,
       environment: { platform: deps.platform, container: deps.container },
@@ -151,7 +162,8 @@ export const createSampler = (deps: SamplerDeps): Sampler => {
       memory: memory.value,
       gpus: gpu.value,
       disks: disks.value,
-      history: { cpu: [...cpuHistory], gpu: [...gpuHistory] },
+      io: io.value,
+      history: { cpu: [...cpuHistory], gpu: [...gpuHistory], io: [...ioHistory] },
       warnings: evaluateWarnings({
         cpu: cpu.value,
         memory: memory.value,
@@ -181,7 +193,7 @@ export const createSampler = (deps: SamplerDeps): Sampler => {
     active = true;
     const current = generation;
     return (async () => {
-      await deps.cpuMem.prime().catch(() => undefined);
+      await Promise.all([deps.cpuMem.prime(), deps.io.prime()].map((primed) => primed.catch(() => undefined)));
       await deps.wait(PRIME_MS);
       if (current !== generation) return;
       await tick(current);

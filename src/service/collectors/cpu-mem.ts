@@ -5,10 +5,12 @@ import { readText, run } from './exec.ts';
 import { parseCgroupMemory, parseMeminfo, parseSwapUsage, parseVmStat } from './parse-memory.ts';
 import {
   cpuUsage,
+  ioWaitShare,
   limitedCpuUsage,
   parseCfsQuota,
   parseCpuMax,
   parseCpuStatUsage,
+  parseProcStat,
   type CoreTimes,
 } from './parse-cpu.ts';
 
@@ -16,7 +18,13 @@ const CGROUP = '/sys/fs/cgroup';
 /** Swap barely moves; asking `sysctl` every tick would cost a process start for nothing. */
 export const SWAP_INTERVAL_MS = 10_000;
 
-const coreTimes = (): CoreTimes[] => os.cpus().map((cpu) => cpu.times);
+const readCoreTimes = async (platform: Platform): Promise<CoreTimes[]> => {
+  if (platform === 'linux') {
+    const cores = parseProcStat(await readText('/proc/stat') ?? '');
+    if (cores.length > 0) return cores;
+  }
+  return os.cpus().map((cpu) => cpu.times);
+};
 
 /** Container CPU limit in cores and the cgroup's usage counter (µs); v2 first, then v1. */
 const readCgroupCpu = async (): Promise<{ limitCores: number | null; usageUsec: number | null }> => {
@@ -76,13 +84,14 @@ export const createCpuMemCollector = (platform: Platform, container: boolean, no
 
   return {
     prime: async () => {
-      previousTimes = coreTimes();
+      previousTimes = await readCoreTimes(platform);
       await readCgroupBaseline();
     },
 
     cpu: async () => {
-      const times = coreTimes();
+      const times = await readCoreTimes(platform);
       const host = cpuUsage(previousTimes, times);
+      const iowait = ioWaitShare(previousTimes, times);
       previousTimes = times;
       const load = platform === 'win32' ? null : os.loadavg();
       const base = {
@@ -102,12 +111,12 @@ export const createCpuMemCollector = (platform: Platform, container: boolean, no
             : null;
           if (total === null) return unavailable('failed');
           // Per-core bars would show the host's cores, not the container's share.
-          return { status: 'ok', total, perCore: [], limitCores, ...base };
+          return { status: 'ok', total, perCore: [], limitCores, iowait: null, ...base };
         }
       }
 
       if (!host) return unavailable('failed');
-      return { status: 'ok', total: host.total, perCore: host.perCore, limitCores: null, ...base };
+      return { status: 'ok', total: host.total, perCore: host.perCore, limitCores: null, iowait: container ? null : iowait, ...base };
     },
 
     memory: async () => {

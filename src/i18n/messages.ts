@@ -1,4 +1,4 @@
-// Every locale OpenChamber ships. Placeholders: {n}, {used}, {total}, {tool}, {target}.
+// Every locale OpenChamber ships. Placeholders: {n}, {used}, {total}, {tool}, {target}, {read}, {write}, {value}.
 
 export type Messages = {
   cpu: string;
@@ -36,6 +36,9 @@ export type Messages = {
   warnGpu: string;
   warnMemory: string;
   warnDisk: string;
+  diskIo: string;
+  diskRates: string;
+  ioWait: string;
 };
 
 const en: Messages = {
@@ -74,6 +77,9 @@ const en: Messages = {
   warnGpu: 'GPU under sustained load',
   warnMemory: 'Memory almost full',
   warnDisk: '{target} almost full',
+  diskIo: 'Disk I/O',
+  diskRates: 'Read {read}/s · Write {write}/s',
+  ioWait: 'I/O wait {value}',
 };
 
 const de: Messages = {
@@ -112,6 +118,9 @@ const de: Messages = {
   warnGpu: 'GPU dauerhaft ausgelastet',
   warnMemory: 'Arbeitsspeicher fast voll',
   warnDisk: '{target} fast voll',
+  diskIo: 'Laufwerks-I/O',
+  diskRates: 'Lesen {read}/s · Schreiben {write}/s',
+  ioWait: 'I/O-Wartezeit {value}',
 };
 
 const es: Messages = {
@@ -150,6 +159,9 @@ const es: Messages = {
   warnGpu: 'GPU con carga sostenida',
   warnMemory: 'Memoria casi llena',
   warnDisk: '{target} casi lleno',
+  diskIo: 'E/S de disco',
+  diskRates: 'Lectura {read}/s · Escritura {write}/s',
+  ioWait: 'Espera de E/S {value}',
 };
 
 const fr: Messages = {
@@ -188,6 +200,9 @@ const fr: Messages = {
   warnGpu: 'GPU sous charge prolongée',
   warnMemory: 'Mémoire presque pleine',
   warnDisk: '{target} presque plein',
+  diskIo: 'E/S disque',
+  diskRates: 'Lecture {read}/s · Écriture {write}/s',
+  ioWait: 'Attente E/S {value}',
 };
 
 const ja: Messages = {
@@ -226,6 +241,9 @@ const ja: Messages = {
   warnGpu: 'GPU が高負荷の状態が続いています',
   warnMemory: 'メモリがほぼいっぱいです',
   warnDisk: '{target} がほぼいっぱいです',
+  diskIo: 'ディスク I/O',
+  diskRates: '読み取り {read}/s · 書き込み {write}/s',
+  ioWait: 'I/O 待ち {value}',
 };
 
 const ko: Messages = {
@@ -264,6 +282,9 @@ const ko: Messages = {
   warnGpu: 'GPU 부하가 계속 높음',
   warnMemory: '메모리가 거의 가득 참',
   warnDisk: '{target}이(가) 거의 가득 참',
+  diskIo: '디스크 I/O',
+  diskRates: '읽기 {read}/s · 쓰기 {write}/s',
+  ioWait: 'I/O 대기 {value}',
 };
 
 const nl: Messages = {
@@ -302,6 +323,9 @@ const nl: Messages = {
   warnGpu: 'GPU langdurig zwaar belast',
   warnMemory: 'Geheugen bijna vol',
   warnDisk: '{target} bijna vol',
+  diskIo: 'Schijf-I/O',
+  diskRates: 'Lezen {read}/s · Schrijven {write}/s',
+  ioWait: 'I/O-wachttijd {value}',
 };
 
 const pl: Messages = {
@@ -340,6 +364,9 @@ const pl: Messages = {
   warnGpu: 'Długotrwałe wysokie obciążenie GPU',
   warnMemory: 'Pamięć prawie pełna',
   warnDisk: '{target} prawie pełny',
+  diskIo: 'We/wy dysku',
+  diskRates: 'Odczyt {read}/s · Zapis {write}/s',
+  ioWait: 'Oczekiwanie na we/wy {value}',
 };
 
 const ptBR: Messages = {
@@ -378,6 +405,9 @@ const ptBR: Messages = {
   warnGpu: 'GPU sob carga contínua',
   warnMemory: 'Memória quase cheia',
   warnDisk: '{target} quase cheio',
+  diskIo: 'E/S de disco',
+  diskRates: 'Leitura {read}/s · Gravação {write}/s',
+  ioWait: 'Espera de E/S {value}',
 };
 
 const tr: Messages = {
@@ -416,6 +446,9 @@ const tr: Messages = {
   warnGpu: 'GPU sürekli yük altında',
   warnMemory: 'Bellek neredeyse dolu',
   warnDisk: '{target} neredeyse dolu',
+  diskIo: 'Disk G/Ç',
+  diskRates: 'Okuma {read}/s · Yazma {write}/s',
+  ioWait: 'G/Ç bekleme {value}',
 };
 
 const uk: Messages = {
@@ -454,6 +487,9 @@ const uk: Messages = {
   warnGpu: 'Тривале високе навантаження GPU',
   warnMemory: 'Пам’ять майже заповнена',
   warnDisk: '{target} майже заповнено',
+  diskIo: 'Диск I/O',
+  diskRates: 'Читання {read}/s · Запис {write}/s',
+  ioWait: 'Очікування I/O {value}',
 };
 
 const zhCN: Messages = {
@@ -492,6 +528,9 @@ const zhCN: Messages = {
   warnGpu: 'GPU 持续高负载',
   warnMemory: '内存即将用尽',
   warnDisk: '{target} 即将用尽',
+  diskIo: '磁盘 I/O',
+  diskRates: '读取 {read}/s · 写入 {write}/s',
+  ioWait: 'I/O 等待 {value}',
 };
 
 const zhTW: Messages = {
@@ -530,6 +569,9 @@ const zhTW: Messages = {
   warnGpu: 'GPU 持續高負載',
   warnMemory: '記憶體快滿了',
   warnDisk: '{target} 快滿了',
+  diskIo: '磁碟 I/O',
+  diskRates: '讀取 {read}/s · 寫入 {write}/s',
+  ioWait: 'I/O 等待 {value}',
 };
 
 export const LOCALES = {

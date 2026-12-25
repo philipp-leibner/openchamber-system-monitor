@@ -25,6 +25,8 @@ export type CpuStats = {
   /** Cores granted by the container's CPU limit, `null` without one. */
   limitCores: number | null;
   model: string | null;
+  /** 0..100 of all cores idle while a disk request was pending. `null` where the system does not report it. */
+  iowait: number | null;
 };
 
 export type MemoryStats = {
@@ -55,6 +57,20 @@ export type Disk = {
 
 export type DiskStats = { status: 'ok'; items: Disk[]; sampledAt: number };
 
+export type DiskActivity = {
+  /** Kernel name of the physical disk (`sda`, `nvme0n1`). */
+  name: string;
+  /** Mount points on this disk, shortest first. Empty for an unmounted disk. */
+  mounts: string[];
+  /** Bytes per second. */
+  readBytes: number;
+  writeBytes: number;
+  /** 0..100: share of the time with at least one request in flight, like `%util` of `iostat`. */
+  busy: number;
+};
+
+export type IoStats = { status: 'ok'; devices: DiskActivity[] };
+
 export type WarningKind = 'disk' | 'memory' | 'cpu' | 'gpu';
 export type WarningLevel = 'warn' | 'critical';
 export type Warning = { kind: WarningKind; target: string | null; level: WarningLevel };
@@ -68,8 +84,9 @@ export type Stats = {
   memory: MemoryStats | Unavailable;
   gpus: GpuStats | Unavailable;
   disks: DiskStats | Unavailable;
+  io: IoStats | Unavailable;
   /** Oldest first, one point per sample, at most `HISTORY_LENGTH`. */
-  history: { cpu: (number | null)[]; gpu: (number | null)[] };
+  history: { cpu: (number | null)[]; gpu: (number | null)[]; io: (number | null)[] };
   warnings: Warning[];
 };
 
@@ -102,6 +119,16 @@ export const busiestGpu = (gpus: GpuStats | Unavailable): number | null => {
   let busiest: number | null = null;
   for (const device of gpus.devices) {
     if (device.utilization !== null && (busiest === null || device.utilization > busiest)) busiest = device.utilization;
+  }
+  return busiest;
+};
+
+/** Busiest physical disk, or `null` when none is reported. */
+export const busiestDisk = (io: IoStats | Unavailable): DiskActivity | null => {
+  if (io.status !== 'ok') return null;
+  let busiest: DiskActivity | null = null;
+  for (const device of io.devices) {
+    if (!busiest || device.busy > busiest.busy) busiest = device;
   }
   return busiest;
 };

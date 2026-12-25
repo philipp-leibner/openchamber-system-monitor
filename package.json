@@ -32,7 +32,7 @@
       "statusSection": {
         "entry": "dist/status/index.html",
         "title": "System",
-        "height": 96
+        "height": 118
       },
       "service": {
         "entry": "dist/service/main.js",

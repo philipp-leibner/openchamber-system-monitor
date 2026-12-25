@@ -3,6 +3,7 @@
 import http from 'node:http';
 
 import { createCpuMemCollector } from './collectors/cpu-mem.ts';
+import { createDiskIoCollector } from './collectors/disk-io.ts';
 import { readDisks } from './collectors/disks.ts';
 import { createGpuCollector } from './collectors/gpu.ts';
 import { currentPlatform, detectContainer } from './env.ts';
@@ -30,6 +31,7 @@ const sampler = createSampler({
   container,
   cpuMem: createCpuMemCollector(platform, container, now),
   gpu: createGpuCollector(platform),
+  io: createDiskIoCollector(platform, container, now),
   disks: () => readDisks(platform, container),
 });
 

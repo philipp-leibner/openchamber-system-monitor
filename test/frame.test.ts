@@ -9,11 +9,12 @@ import type { Stats } from '../src/shared/stats.ts';
 const stats = (sampledAt: number): Stats => ({
   sampledAt,
   environment: { platform: 'linux', container: false },
-  cpu: { status: 'ok', total: 5, perCore: [5], load: null, cores: 1, limitCores: null, model: null },
+  cpu: { status: 'ok', total: 5, perCore: [5], load: null, cores: 1, limitCores: null, model: null, iowait: null },
   memory: { status: 'ok', used: 1, total: 2, swapUsed: null, swapTotal: null },
   gpus: { status: 'unavailable', reason: 'no-device', tool: null },
   disks: { status: 'ok', items: [], sampledAt },
-  history: { cpu: [5], gpu: [null] },
+  io: { status: 'unavailable', reason: 'unsupported', tool: null },
+  history: { cpu: [5], gpu: [null], io: [null] },
   warnings: [],
 });
 

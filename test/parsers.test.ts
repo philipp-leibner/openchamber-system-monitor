@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
-import { cpuUsage, limitedCpuUsage, parseCfsQuota, parseCpuMax, parseCpuStatUsage } from '../src/service/collectors/parse-cpu.ts';
+import { cpuUsage, ioWaitShare, limitedCpuUsage, parseCfsQuota, parseCpuMax, parseCpuStatUsage, parseProcStat } from '../src/service/collectors/parse-cpu.ts';
+import { diskActivity, parseDiskstats, parseMounts } from '../src/service/collectors/parse-disk-io.ts';
 import { darwinDisks, linuxDisks, parseDf, parseWindowsDisks } from '../src/service/collectors/parse-disks.ts';
 import { parseAmdCards, parseIoreg, parseNvidiaSmi, parseWindowsGpu } from '../src/service/collectors/parse-gpu.ts';
 import { parseCgroupMemory, parseMeminfo, parseSwapUsage, parseVmStat } from '../src/service/collectors/parse-memory.ts';
@@ -213,5 +214,52 @@ describe('windows environment', () => {
   test('an existing module path is kept, whatever its case', () => {
     const source = { PSMODULEPATH: 'C:\\Mine' };
     expect(powerShellEnv(source)).toBe(source);
+  });
+});
+
+describe('disk activity', () => {
+  const reading = (readSectors: number, writtenSectors: number, busyMs: number) =>
+    new Map([['sda', { readSectors, writtenSectors, busyMs }]]);
+  const sda = [{ name: 'sda', mounts: ['/data'] }];
+
+  test('/proc/diskstats', () => {
+    const devices = parseDiskstats(fixture('linux-diskstats.txt'));
+    expect([...devices.keys()]).toEqual(['nvme0n1', 'nvme0n1p1', 'nvme0n1p2', 'sr0', 'sda', 'sda1']);
+    expect(devices.get('sr0')).toEqual({ readSectors: 0, writtenSectors: 0, busyMs: 0 });
+    expect(parseDiskstats('garbage').size).toBe(0);
+  });
+
+  test('rates and busy time between two readings', () => {
+    expect(diskActivity(reading(0, 0, 0), reading(4096, 2048, 1500), 2000, sda)).toEqual([
+      { name: 'sda', mounts: ['/data'], readBytes: 1024 * 1024, writeBytes: 512 * 1024, busy: 75 },
+    ]);
+  });
+
+  test('a new disk, a counter reset and no elapsed time give no reading', () => {
+    expect(diskActivity(new Map(), reading(1, 1, 1), 2000, sda)).toEqual([]);
+    expect(diskActivity(reading(9, 9, 9), reading(1, 1, 1), 2000, sda)).toEqual([]);
+    expect(diskActivity(reading(0, 0, 0), reading(1, 1, 1), 0, sda)).toEqual([]);
+  });
+
+  test('mounts keep devices only and decode escapes', () => {
+    expect(parseMounts('proc /proc proc rw 0 0\n/dev/sda1 /mnt/my\\040disk ext4 rw 0 0\n/dev/loop3 /snap/x squashfs ro 0 0\n'))
+      .toEqual([{ source: '/dev/sda1', mount: '/mnt/my disk' }]);
+  });
+});
+
+describe('/proc/stat', () => {
+  test('reads cores without the summary line', () => {
+    const cores = parseProcStat(fixture('linux-proc-stat.txt'));
+    expect(cores.length).toBe(2);
+    expect(cores[0]?.iowait).toBeGreaterThan(0);
+    expect(parseProcStat('cpu0 1 2')).toEqual([]);
+  });
+
+  test('I/O wait counts as not busy', () => {
+    const before = [{ user: 0, nice: 0, sys: 0, idle: 0, irq: 0, iowait: 0 }];
+    const after = [{ user: 30, nice: 0, sys: 0, idle: 50, irq: 0, iowait: 20 }];
+    expect(cpuUsage(before, after)?.total).toBe(30);
+    expect(ioWaitShare(before, after)).toBe(20);
+    expect(ioWaitShare([{ user: 0, nice: 0, sys: 0, idle: 0, irq: 0 }], [{ user: 1, nice: 0, sys: 0, idle: 1, irq: 0 }])).toBeNull();
   });
 });

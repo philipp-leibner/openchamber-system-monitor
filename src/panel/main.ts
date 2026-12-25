@@ -13,6 +13,7 @@ import {
   type CpuStats,
   type DiskStats,
   type GpuStats,
+  type IoStats,
   type MemoryStats,
   type Stats,
   type Unavailable,
@@ -82,6 +83,7 @@ const cpuSection = (cpu: CpuStats | Unavailable, stats: Stats, t: Messages, loca
     caption.append(element('span', '', `${t.load} ${cpu.load.map((value) => formatNumber(value, locale)).join(' · ')}`));
   }
   node.append(caption);
+  if (cpu.iowait !== null) node.append(element('div', 'caption', format(t.ioWait, { value: formatPercent(cpu.iowait, locale) })));
   if (cpu.perCore.length > 1) {
     const cores = element('div', 'cores');
     cores.style.gridTemplateColumns = `repeat(${cpu.perCore.length}, minmax(0, 1fr))`;
@@ -187,6 +189,34 @@ const diskSection = (disks: DiskStats | Unavailable, t: Messages, locale: string
   return node;
 };
 
+const ioSection = (io: IoStats | Unavailable, stats: Stats, t: Messages, locale: string): HTMLElement | null => {
+  // Only Linux reports it; elsewhere the section would never say anything.
+  if (io.status !== 'ok' ? io.reason === 'unsupported' : io.devices.length === 0) return null;
+  const node = section(t.diskIo);
+  if (io.status !== 'ok') {
+    unavailableLine(node, io, t);
+    return node;
+  }
+  for (const device of io.devices) {
+    const block = element('div', 'device');
+    const mount = device.mounts[0];
+    createMeter(block).update({
+      label: mount ? `${diskName({ mount, label: null }, t)} · ${device.name}` : device.name,
+      percent: device.busy,
+      value: formatPercent(device.busy, locale),
+      level: null,
+    });
+    block.title = device.mounts.join('\n');
+    block.append(element('div', 'caption', format(t.diskRates, {
+      read: formatBytes(device.readBytes, locale),
+      write: formatBytes(device.writeBytes, locale),
+    })));
+    node.append(block);
+  }
+  node.append(sparkline(stats.history.io, `${t.diskIo} · ${t.history}`), element('div', 'caption', t.history));
+  return node;
+};
+
 startFrame(({ state, t, locale, retry }) => {
   if (state.kind === 'loading') {
     const note = element('div', 'center');
@@ -229,10 +259,12 @@ startFrame(({ state, t, locale, retry }) => {
       nodes.push(slot);
     }
   }
+  const io = ioSection(stats.io, stats, t, locale);
   nodes.push(
     cpuSection(stats.cpu, stats, t, locale),
     memorySection(stats.memory, t, locale),
     gpuSection(stats.gpus, stats, t, locale),
+    ...(io ? [io] : []),
     diskSection(stats.disks, t, locale),
   );
   root.replaceChildren(...nodes.filter((node) => node.childNodes.length > 0));

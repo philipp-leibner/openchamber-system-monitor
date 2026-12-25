@@ -35,6 +35,16 @@ var busiestGpu = (gpus) => {
   }
   return busiest;
 };
+var busiestDisk = (io) => {
+  if (io.status !== "ok")
+    return null;
+  let busiest = null;
+  for (const device of io.devices) {
+    if (!busiest || device.busy > busiest.busy)
+      busiest = device;
+  }
+  return busiest;
+};
 var diskPercent = (disk) => disk.total > 0 ? disk.used / disk.total * 100 : 0;
 
 // src/service/collectors/exec.ts
@@ -127,6 +137,19 @@ var parseCgroupMemory = (input) => {
 };
 
 // src/service/collectors/parse-cpu.ts
+var parseProcStat = (text) => {
+  const cores = [];
+  for (const line of text.split(`
+`)) {
+    if (!/^cpu\d+ /.test(line))
+      continue;
+    const [user, nice, sys, idle, iowait, irq, softirq] = line.trim().split(/\s+/).slice(1).map(Number);
+    if ([user, nice, sys, idle, iowait, irq, softirq].some((value) => value === undefined || !Number.isFinite(value)))
+      return [];
+    cores.push({ user, nice, sys, idle, iowait, irq: irq + softirq });
+  }
+  return cores;
+};
 var clampPercent = (value) => Math.min(100, Math.max(0, value));
 var cpuUsage = (previous, next) => {
   if (previous.length === 0 || previous.length !== next.length)
@@ -140,7 +163,7 @@ var cpuUsage = (previous, next) => {
     if (!before || !after)
       return null;
     const busy = after.user - before.user + (after.nice - before.nice) + (after.sys - before.sys) + (after.irq - before.irq);
-    const total = busy + (after.idle - before.idle);
+    const total = busy + (after.idle - before.idle) + Math.max(0, (after.iowait ?? 0) - (before.iowait ?? 0));
     busyAll += busy;
     totalAll += total;
     perCore.push(total > 0 ? clampPercent(busy / total * 100) : 0);
@@ -148,6 +171,22 @@ var cpuUsage = (previous, next) => {
   if (totalAll <= 0)
     return null;
   return { total: clampPercent(busyAll / totalAll * 100), perCore };
+};
+var ioWaitShare = (previous, next) => {
+  if (previous.length === 0 || previous.length !== next.length)
+    return null;
+  let waited = 0;
+  let total = 0;
+  for (let index = 0;index < next.length; index++) {
+    const before = previous[index];
+    const after = next[index];
+    if (!before || !after || before.iowait === undefined || after.iowait === undefined)
+      return null;
+    const wait = Math.max(0, after.iowait - before.iowait);
+    waited += wait;
+    total += wait + (after.user - before.user) + (after.nice - before.nice) + (after.sys - before.sys) + (after.irq - before.irq) + (after.idle - before.idle);
+  }
+  return total > 0 ? clampPercent(waited / total * 100) : null;
 };
 var parseCpuMax = (text) => {
   const [quota, period] = (text ?? "").trim().split(/\s+/);
@@ -177,7 +216,14 @@ var limitedCpuUsage = (previousUsec, nextUsec, elapsedMs, limitCores) => {
 // src/service/collectors/cpu-mem.ts
 var CGROUP = "/sys/fs/cgroup";
 var SWAP_INTERVAL_MS = 1e4;
-var coreTimes = () => os.cpus().map((cpu) => cpu.times);
+var readCoreTimes = async (platform) => {
+  if (platform === "linux") {
+    const cores = parseProcStat(await readText("/proc/stat") ?? "");
+    if (cores.length > 0)
+      return cores;
+  }
+  return os.cpus().map((cpu) => cpu.times);
+};
 var readCgroupCpu = async () => {
   const v2Limit = await readText(`${CGROUP}/cpu.max`);
   if (v2Limit !== null) {
@@ -227,12 +273,13 @@ var createCpuMemCollector = (platform, container, now) => {
   };
   return {
     prime: async () => {
-      previousTimes = coreTimes();
+      previousTimes = await readCoreTimes(platform);
       await readCgroupBaseline();
     },
     cpu: async () => {
-      const times = coreTimes();
+      const times = await readCoreTimes(platform);
       const host = cpuUsage(previousTimes, times);
+      const iowait = ioWaitShare(previousTimes, times);
       previousTimes = times;
       const load = platform === "win32" ? null : os.loadavg();
       const base = {
@@ -249,12 +296,12 @@ var createCpuMemCollector = (platform, container, now) => {
           const total = before && usageUsec !== null ? limitedCpuUsage(before.usageUsec, usageUsec, at - before.at, limitCores) : null;
           if (total === null)
             return unavailable("failed");
-          return { status: "ok", total, perCore: [], limitCores, ...base };
+          return { status: "ok", total, perCore: [], limitCores, iowait: null, ...base };
         }
       }
       if (!host)
         return unavailable("failed");
-      return { status: "ok", total: host.total, perCore: host.perCore, limitCores: null, ...base };
+      return { status: "ok", total: host.total, perCore: host.perCore, limitCores: null, iowait: container ? null : iowait, ...base };
     },
     memory: async () => {
       if (container) {
@@ -293,6 +340,66 @@ var createCpuMemCollector = (platform, container, now) => {
       return { status: "ok", used: total - os.freemem(), total, swapUsed: null, swapTotal: null };
     }
   };
+};
+
+// src/service/collectors/disk-io.ts
+import { readdir, realpath } from "node:fs/promises";
+import { basename, dirname } from "node:path";
+
+// src/service/collectors/parse-disk-io.ts
+var SECTOR = 512;
+var parseDiskstats = (text) => {
+  const devices = new Map;
+  for (const line of text.split(`
+`)) {
+    const fields = line.trim().split(/\s+/);
+    const name = fields[2];
+    if (!name || fields.length < 14)
+      continue;
+    const readSectors = Number(fields[5]);
+    const writtenSectors = Number(fields[9]);
+    const busyMs = Number(fields[12]);
+    if (![readSectors, writtenSectors, busyMs].every(Number.isFinite))
+      continue;
+    devices.set(name, { readSectors, writtenSectors, busyMs });
+  }
+  return devices;
+};
+var diskActivity = (previous, next, elapsedMs, disks) => {
+  if (elapsedMs <= 0)
+    return [];
+  const result = [];
+  for (const { name, mounts } of disks) {
+    const before = previous.get(name);
+    const after = next.get(name);
+    if (!before || !after)
+      continue;
+    const read = after.readSectors - before.readSectors;
+    const written = after.writtenSectors - before.writtenSectors;
+    const busy = after.busyMs - before.busyMs;
+    if (read < 0 || written < 0 || busy < 0)
+      continue;
+    result.push({
+      name,
+      mounts,
+      readBytes: read * SECTOR * 1000 / elapsedMs,
+      writeBytes: written * SECTOR * 1000 / elapsedMs,
+      busy: Math.min(100, busy / elapsedMs * 100)
+    });
+  }
+  return result;
+};
+var parseMounts = (text) => {
+  const unescape = (value) => value.replace(/\\([0-7]{3})/g, (_, code) => String.fromCharCode(parseInt(code, 8)));
+  const rows = [];
+  for (const line of text.split(`
+`)) {
+    const [source, mount] = line.split(" ");
+    if (!source?.startsWith("/dev/") || source.startsWith("/dev/loop") || !mount)
+      continue;
+    rows.push({ source: unescape(source), mount: unescape(mount) });
+  }
+  return rows;
 };
 
 // src/service/collectors/parse-disks.ts
@@ -381,6 +488,72 @@ function byMount(left, right) {
     return 1;
   return left.mount.localeCompare(right.mount);
 }
+
+// src/service/collectors/disk-io.ts
+var BLOCK = "/sys/class/block";
+var NOT_A_DISK = /^(sr|fd)\d+$/;
+var list = (path) => readdir(path).catch(() => []);
+var physicalDisks = async () => {
+  const names = (await list("/sys/block")).filter((name) => !NOT_A_DISK.test(name));
+  const physical = await Promise.all(names.map((name) => realpath(`/sys/block/${name}/device`).then(() => true, () => false)));
+  return names.filter((_, index) => physical[index]).sort();
+};
+var disksUnder = async (name, depth = 0) => {
+  if (depth > 8)
+    return [];
+  const slaves = await list(`${BLOCK}/${name}/slaves`);
+  if (slaves.length > 0)
+    return (await Promise.all(slaves.map((slave) => disksUnder(slave, depth + 1)))).flat();
+  if (await readText(`${BLOCK}/${name}/partition`) === null)
+    return [name];
+  const path = await realpath(`${BLOCK}/${name}`).catch(() => null);
+  return path ? [basename(dirname(path))] : [];
+};
+var readDisksWithMounts = async () => {
+  const [names, mountText] = await Promise.all([physicalDisks(), readText("/proc/self/mounts")]);
+  const mounts = new Map(names.map((name) => [name, new Set]));
+  await Promise.all(parseMounts(mountText ?? "").map(async ({ source, mount }) => {
+    if (LINUX_HIDDEN_MOUNT.test(mount))
+      return;
+    const device = await realpath(source).catch(() => null);
+    if (!device)
+      return;
+    for (const disk of await disksUnder(basename(device)))
+      mounts.get(disk)?.add(mount);
+  }));
+  return names.map((name) => ({
+    name,
+    mounts: [...mounts.get(name) ?? []].sort((a, b) => a.length - b.length || a.localeCompare(b))
+  }));
+};
+var createDiskIoCollector = (platform, container, now) => {
+  if (platform !== "linux" || container) {
+    return { prime: async () => {
+      return;
+    }, read: async () => unavailable("unsupported") };
+  }
+  let previous = null;
+  let disks = null;
+  const readCounters = async () => {
+    const text = await readText("/proc/diskstats");
+    return text === null ? null : { counters: parseDiskstats(text), at: now() };
+  };
+  return {
+    prime: async () => {
+      previous = await readCounters();
+    },
+    read: async () => {
+      if (!disks || now() - disks.at >= DISK_INTERVAL_MS)
+        disks = { items: await readDisksWithMounts(), at: now() };
+      const before = previous;
+      const next = await readCounters();
+      previous = next;
+      if (!before || !next)
+        return unavailable("failed");
+      return { status: "ok", devices: diskActivity(before.counters, next.counters, next.at - before.at, disks.items) };
+    }
+  };
+};
 
 // src/service/collectors/windows.ts
 import { spawn } from "node:child_process";
@@ -519,7 +692,7 @@ var readDisks = async (platform, container) => {
 };
 
 // src/service/collectors/gpu.ts
-import { readdir } from "node:fs/promises";
+import { readdir as readdir2 } from "node:fs/promises";
 
 // src/service/collectors/parse-gpu.ts
 var MIB2 = 1024 * 1024;
@@ -640,7 +813,7 @@ var readNvidia = async (commands) => {
   return { devices: parseNvidiaSmi(result.stdout) };
 };
 var readAmdCards = async () => {
-  const entries = await readdir("/sys/class/drm").catch(() => []);
+  const entries = await readdir2("/sys/class/drm").catch(() => []);
   const cards = entries.filter((name) => /^card\d+$/.test(name));
   return Promise.all(cards.map(async (card) => {
     const base = `/sys/class/drm/${card}/device`;
@@ -810,17 +983,21 @@ var createSampler = (deps) => {
   let memory = freshSource();
   let gpu = freshSource();
   let disks = freshSource();
+  let io = freshSource();
   let disksDueAt = 0;
   let cpuHistory = [];
   let gpuHistory = [];
+  let ioHistory = [];
   const reset = () => {
     cpu = freshSource();
     memory = freshSource();
     gpu = freshSource();
     disks = freshSource();
+    io = freshSource();
     disksDueAt = 0;
     cpuHistory = [];
     gpuHistory = [];
+    ioHistory = [];
     snapshot = null;
   };
   const stop = () => {
@@ -835,10 +1012,11 @@ var createSampler = (deps) => {
   const tick = async (current) => {
     const now = deps.now();
     const readDisks = due(disks, now) && now >= disksDueAt;
-    const [cpuResult, memoryResult, gpuResult, diskResult] = await Promise.all([
+    const [cpuResult, memoryResult, gpuResult, ioResult, diskResult] = await Promise.all([
       due(cpu, now) ? safely(deps.cpuMem.cpu) : null,
       due(memory, now) ? safely(deps.cpuMem.memory) : null,
       due(gpu, now) ? safely(deps.gpu.read) : null,
+      due(io, now) ? safely(deps.io.read) : null,
       readDisks ? safely(deps.disks) : null
     ]);
     if (current !== generation)
@@ -850,12 +1028,15 @@ var createSampler = (deps) => {
       settle(memory, memoryResult, settledAt);
     if (gpuResult)
       settle(gpu, gpuResult, settledAt);
+    if (ioResult)
+      settle(io, ioResult, settledAt);
     if (diskResult) {
       settle(disks, Array.isArray(diskResult) ? { status: "ok", items: diskResult, sampledAt: settledAt } : diskResult, settledAt);
       disksDueAt = settledAt + DISK_INTERVAL_MS;
     }
     pushHistory(cpuHistory, cpu.value.status === "ok" ? cpu.value.total : null);
     pushHistory(gpuHistory, busiestGpu(gpu.value));
+    pushHistory(ioHistory, busiestDisk(io.value)?.busy ?? null);
     snapshot = {
       sampledAt: settledAt,
       environment: { platform: deps.platform, container: deps.container },
@@ -863,7 +1044,8 @@ var createSampler = (deps) => {
       memory: memory.value,
       gpus: gpu.value,
       disks: disks.value,
-      history: { cpu: [...cpuHistory], gpu: [...gpuHistory] },
+      io: io.value,
+      history: { cpu: [...cpuHistory], gpu: [...gpuHistory], io: [...ioHistory] },
       warnings: evaluateWarnings({
         cpu: cpu.value,
         memory: memory.value,
@@ -892,9 +1074,9 @@ var createSampler = (deps) => {
     active = true;
     const current = generation;
     return (async () => {
-      await deps.cpuMem.prime().catch(() => {
+      await Promise.all([deps.cpuMem.prime(), deps.io.prime()].map((primed) => primed.catch(() => {
         return;
-      });
+      })));
       await deps.wait(PRIME_MS);
       if (current !== generation)
         return;
@@ -940,6 +1122,7 @@ var sampler = createSampler({
   container,
   cpuMem: createCpuMemCollector(platform, container, now),
   gpu: createGpuCollector(platform),
+  io: createDiskIoCollector(platform, container, now),
   disks: () => readDisks(platform, container)
 });
 var send = (res, status, body) => {

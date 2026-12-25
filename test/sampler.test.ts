@@ -12,16 +12,20 @@ import {
   type CpuStats,
   type Disk,
   type GpuStats,
+  type IoStats,
   type MemoryStats,
   type Unavailable,
 } from '../src/shared/stats.ts';
 
 const cpuOk = (total: number): CpuStats => ({
-  status: 'ok', total, perCore: [total], load: [1, 1, 1], cores: 1, limitCores: null, model: null,
+  status: 'ok', total, perCore: [total], load: [1, 1, 1], cores: 1, limitCores: null, model: null, iowait: null,
 });
 const memoryOk = (used: number, total = 100): MemoryStats => ({ status: 'ok', used, total, swapUsed: null, swapTotal: null });
 const gpuOk = (utilization: number | null): GpuStats => ({
   status: 'ok', devices: [{ name: 'GPU', utilization, memUsed: null, memTotal: null }],
+});
+const ioOk = (busy: number): IoStats => ({
+  status: 'ok', devices: [{ name: 'sda', mounts: ['/'], readBytes: 0, writeBytes: 0, busy }],
 });
 const flush = async () => {
   for (let index = 0; index < 10; index++) await Promise.resolve();
@@ -32,7 +36,7 @@ const harness = () => {
   let clock = 1_000_000;
   let timers: { at: number; fn: () => void; id: number }[] = [];
   let nextId = 0;
-  const calls = { cpu: 0, memory: 0, gpu: 0, disks: 0, gpuStop: 0, prime: 0 };
+  const calls = { cpu: 0, memory: 0, gpu: 0, disks: 0, gpuStop: 0, prime: 0, io: 0 };
   const values = {
     cpu: (): CpuStats | Unavailable => cpuOk(10),
     memory: (): MemoryStats | Unavailable => memoryOk(50),
@@ -60,6 +64,10 @@ const harness = () => {
       read: async () => { calls.gpu += 1; return values.gpu(); },
       stop: () => { calls.gpuStop += 1; },
     },
+    io: {
+      prime: async () => undefined,
+      read: async () => { calls.io += 1; return ioOk(40); },
+    },
     disks: async () => { calls.disks += 1; return values.disks(); },
   };
   const advance = async (ms: number) => {
@@ -86,6 +94,8 @@ describe('sampler', () => {
     expect(stats.cpu).toEqual(cpuOk(10));
     expect(stats.disks.status).toBe('ok');
     expect(stats.history.cpu).toEqual([10]);
+    expect(stats.io).toEqual(ioOk(40));
+    expect(stats.history.io).toEqual([40]);
     expect(sampler.running()).toBe(true);
   });
 

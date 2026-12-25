@@ -80,6 +80,7 @@ const summary = {
   memory: stats.memory,
   gpus: stats.gpus,
   disks: stats.disks,
+  io: stats.io,
   history: { cpu: stats.history.cpu.length, gpu: stats.history.gpu.length },
   warnings: stats.warnings,
 };
@@ -89,6 +90,7 @@ for (const key of ['cpu', 'memory', 'disks']) {
   if (stats[key].status !== 'ok') fail(`${key} is ${stats[key].reason}`);
 }
 if (!['ok', 'unavailable'].includes(stats.gpus.status)) fail('gpus has no status');
+if (!['ok', 'unavailable'].includes(stats.io.status)) fail('io has no status');
 if (stats.disks.items.length === 0) fail('no disks reported');
 if (stats.history.cpu.length < 2) fail('history did not grow');
 if (stats.memory.used <= 0 || stats.memory.used > stats.memory.total) fail('memory values are implausible');
