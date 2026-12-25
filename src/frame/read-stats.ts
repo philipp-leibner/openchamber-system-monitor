@@ -26,11 +26,12 @@ export const isStats = (value: unknown): value is Stats => {
   const history = field(value, 'history');
   return isObject(environment)
     && typeof field(environment, 'container') === 'boolean'
-    && ['cpu', 'memory', 'gpus', 'disks', 'io'].every((key) => isSource(field(value, key)))
+    && ['cpu', 'memory', 'gpus', 'disks', 'io', 'network'].every((key) => isSource(field(value, key)))
     && hasArray(field(value, 'cpu'), 'perCore')
     && hasArray(field(value, 'gpus'), 'devices')
     && hasArray(field(value, 'disks'), 'items')
     && hasArray(field(value, 'io'), 'devices')
+    && hasArray(field(value, 'network'), 'volumes')
     && isObject(history)
     && isSeries(field(history, 'cpu'))
     && isSeries(field(history, 'gpu'))

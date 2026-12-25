@@ -21,6 +21,7 @@ import {
 } from '../shared/stats.ts';
 import type { CpuMemCollector } from './collectors/cpu-mem.ts';
 import type { DiskIoCollector } from './collectors/disk-io.ts';
+import type { NetworkCollector } from './collectors/network.ts';
 import type { GpuCollector } from './collectors/gpu.ts';
 import { evaluateWarnings } from './warnings.ts';
 
@@ -37,6 +38,7 @@ export type SamplerDeps = {
   cpuMem: CpuMemCollector;
   gpu: GpuCollector;
   io: DiskIoCollector;
+  network: NetworkCollector;
   disks: () => Promise<Disk[] | Unavailable>;
   /** Keep measuring at a slow pace while no frame asks. */
   background?: boolean;
@@ -143,12 +145,14 @@ export const createSampler = (deps: SamplerDeps): Sampler => {
     const now = deps.now();
     const live = mode === 'active';
     const readDisks = live && due(disks, now) && now >= disksDueAt;
-    const [cpuResult, memoryResult, gpuResult, ioResult, diskResult] = await Promise.all([
+    const [cpuResult, memoryResult, gpuResult, ioResult, diskResult, network] = await Promise.all([
       due(cpu, now) ? safely(deps.cpuMem.cpu) : null,
       due(memory, now) ? safely(deps.cpuMem.memory) : null,
       due(gpu, now) ? safely(deps.gpu.read) : null,
       due(io, now) ? safely(deps.io.read) : null,
       readDisks ? safely(deps.disks) : null,
+      // Answers from its own cache and handles its own failures, so it skips `settle`.
+      live ? safely(deps.network.read) : unavailable('no-device'),
     ]);
     if (current !== generation) return;
     const settledAt = deps.now();
@@ -175,6 +179,7 @@ export const createSampler = (deps: SamplerDeps): Sampler => {
       gpus: gpu.value,
       disks: disks.value,
       io: io.value,
+      network,
       history: { cpu: [...cpuHistory], gpu: [...gpuHistory], io: [...ioHistory] },
       warnings: evaluateWarnings({
         cpu: cpu.value,

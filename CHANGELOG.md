@@ -9,6 +9,7 @@ Needs OpenChamber 2.7.0 or newer.
 - Linux: the processes that use the most CPU and GPU memory.
 - Every CPU core has its number and value in the panel. Machines with more than 64 cores keep the narrow bars.
 - NVIDIA: temperature and power.
+- Linux: network drives (SMB and NFS), one row per volume on the server, and the SMB transfer speed. They do not count as warnings.
 - Linux: I/O wait. CPU usage no longer reads too high while cores wait for a disk.
 
 ## 1.0.2

@@ -21,6 +21,7 @@ import {
   type IoStats,
   type LongHistory,
   type MemoryStats,
+  type NetworkStats,
   type ProcessStats,
   type Stats,
   type Unavailable,
@@ -256,6 +257,33 @@ const diskSection = (disks: DiskStats | Unavailable, t: Messages, locale: string
   return node;
 };
 
+const networkSection = (network: NetworkStats | Unavailable, t: Messages, locale: string): HTMLElement | null => {
+  if (network.status !== 'ok' && network.reason !== 'failed') return null;
+  const node = section(t.networkDrives);
+  if (network.status !== 'ok') {
+    unavailableLine(node, network, t);
+    return node;
+  }
+  if (network.readBytes !== null && network.writeBytes !== null) {
+    node.append(element('div', 'caption', format(t.diskRates, {
+      read: formatBytes(network.readBytes, locale),
+      write: formatBytes(network.writeBytes, locale),
+    })));
+  }
+  for (const volume of network.volumes) {
+    const percent = diskPercent(volume);
+    const meter = createMeter(node);
+    meter.update({
+      label: volume.name,
+      percent,
+      value: format(t.usedOfTotal, { used: formatBytes(volume.used, locale), total: formatBytes(volume.total, locale) }),
+      level: levelForPercent(percent),
+    });
+    meter.node.title = [formatPercent(percent, locale), ...volume.mounts].join('\n');
+  }
+  return node;
+};
+
 const ioSection = (io: IoStats | Unavailable, stats: Stats, t: Messages, locale: string): HTMLElement | null => {
   // Only Linux reports it; elsewhere the section would never say anything.
   if (io.status !== 'ok' ? io.reason === 'unsupported' : io.devices.length === 0) return null;
@@ -346,6 +374,7 @@ const host = startFrame(({ state, t, locale, retry }) => {
       nodes.push(slot);
     }
   }
+  const network = networkSection(stats.network, t, locale);
   const day = longHistorySection(t, locale);
   const io = ioSection(stats.io, stats, t, locale);
   nodes.push(
@@ -354,6 +383,7 @@ const host = startFrame(({ state, t, locale, retry }) => {
     gpuSection(stats.gpus, stats, t, locale),
     ...(io ? [io] : []),
     diskSection(stats.disks, t, locale),
+    ...(network ? [network] : []),
     ...(day ? [day] : []),
   );
   root.replaceChildren(...nodes.filter((node) => node.childNodes.length > 0));

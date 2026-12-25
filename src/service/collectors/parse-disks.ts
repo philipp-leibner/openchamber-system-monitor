@@ -4,13 +4,13 @@ import type { Disk } from '../../shared/stats.ts';
 
 const KIB = 1024;
 
-type DfRow = { filesystem: string; size: number; used: number; available: number; mount: string };
+export type DfRow = { filesystem: string; size: number; used: number; available: number; mount: string };
 
-/** `df -kP`: six columns, the mount point may contain spaces. */
+/** `df -kP`: six columns, the source and the mount point may contain spaces. */
 export const parseDf = (text: string): DfRow[] => {
   const rows: DfRow[] = [];
   for (const line of text.split(/\r?\n/).slice(1)) {
-    const match = /^(\S+)\s+(\d+)\s+(\d+)\s+(\d+)\s+\d+%\s+(.+)$/.exec(line.trim());
+    const match = /^(\S.*?)\s+(\d+)\s+(\d+)\s+(\d+)\s+\d+%\s+(.+)$/.exec(line.trim());
     if (!match?.[1] || !match[5]) continue;
     rows.push({
       filesystem: match[1],

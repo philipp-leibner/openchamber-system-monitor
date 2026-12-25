@@ -69,6 +69,7 @@ const harness = () => {
       prime: async () => undefined,
       read: async () => { calls.io += 1; return ioOk(40); },
     },
+    network: { read: async () => unavailable('no-device') },
     disks: async () => { calls.disks += 1; return values.disks(); },
   };
   const advance = async (ms: number) => {

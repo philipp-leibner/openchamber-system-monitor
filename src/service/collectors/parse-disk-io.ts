@@ -52,14 +52,17 @@ export const diskActivity = (
   return result;
 };
 
-/** `/proc/self/mounts` rows backed by a device; spaces and tabs in paths are octal escapes. */
+/** Spaces, tabs and backslashes in `/proc/self/mounts` are octal escapes. */
+export const unescapeMount = (value: string): string =>
+  value.replace(/\\([0-7]{3})/g, (_, code: string) => String.fromCharCode(parseInt(code, 8)));
+
+/** `/proc/self/mounts` rows backed by a device. */
 export const parseMounts = (text: string): { source: string; mount: string }[] => {
-  const unescape = (value: string) => value.replace(/\\([0-7]{3})/g, (_, code: string) => String.fromCharCode(parseInt(code, 8)));
   const rows: { source: string; mount: string }[] = [];
   for (const line of text.split('\n')) {
     const [source, mount] = line.split(' ');
     if (!source?.startsWith('/dev/') || source.startsWith('/dev/loop') || !mount) continue;
-    rows.push({ source: unescape(source), mount: unescape(mount) });
+    rows.push({ source: unescapeMount(source), mount: unescapeMount(mount) });
   }
   return rows;
 };

@@ -7,6 +7,7 @@ import { createCpuMemCollector } from './collectors/cpu-mem.ts';
 import { createDiskIoCollector } from './collectors/disk-io.ts';
 import { readDisks } from './collectors/disks.ts';
 import { createGpuCollector } from './collectors/gpu.ts';
+import { createNetworkCollector } from './collectors/network.ts';
 import { createProcessCollector } from './collectors/processes.ts';
 import { currentPlatform, detectContainer } from './env.ts';
 import { createHistory, historyFile } from './history.ts';
@@ -45,6 +46,7 @@ const sampler = createSampler({
   cpuMem: createCpuMemCollector(platform, container, now),
   gpu: createGpuCollector(platform),
   io: createDiskIoCollector(platform, container, now),
+  network: createNetworkCollector(platform, now),
   disks: () => readDisks(platform, container),
   background: history !== null,
   onSample: history?.add,

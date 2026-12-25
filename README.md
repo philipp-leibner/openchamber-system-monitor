@@ -38,10 +38,13 @@ Everything is measured on the machine where the OpenChamber **server** runs. If 
 | GPU | `ioreg` (Apple Silicon and Intel) | `nvidia-smi`, AMD via `/sys/class/drm` | `nvidia-smi`, otherwise WMI GPU performance counters |
 | Disks | `df`, APFS volumes folded into their container | `df`, real filesystems only | `Win32_LogicalDisk` |
 | Disk activity, I/O wait | – | `/proc/diskstats`, `/proc/stat`; not in a container | – |
+| Network drives | – | `df` once a minute, `/proc/fs/cifs/Stats` | – |
 | Processes | – | `/proc/<pid>`, `nvidia-smi` | – |
 | Last 24 hours | – | one averaged point per minute | – |
 
 Processes with the same name share a row. For Python, Node and other interpreters the row also names the script. The service never sends other command-line arguments to the panel, because they can hold secrets.
+
+Network drives show one row per volume on the server, even if many of its shares are mounted. The name is the folder most of them are in, and the tooltip lists all. A server that does not answer never delays the other values.
 
 A value the system does not provide is shown as *not available*, never as 0.
 

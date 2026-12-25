@@ -97,6 +97,17 @@ export type LongHistory = {
   io: (number | null)[];
 };
 
+/** One volume on a file server, however many of its shares are mounted. */
+export type NetworkVolume = { name: string; mounts: string[]; used: number; total: number };
+
+export type NetworkStats = {
+  status: 'ok';
+  volumes: NetworkVolume[];
+  /** Bytes per second over all SMB shares. `null` for NFS or before the second reading. */
+  readBytes: number | null;
+  writeBytes: number | null;
+};
+
 export type WarningKind = 'disk' | 'memory' | 'cpu' | 'gpu';
 export type WarningLevel = 'warn' | 'critical';
 export type Warning = { kind: WarningKind; target: string | null; level: WarningLevel };
@@ -111,6 +122,7 @@ export type Stats = {
   gpus: GpuStats | Unavailable;
   disks: DiskStats | Unavailable;
   io: IoStats | Unavailable;
+  network: NetworkStats | Unavailable;
   /** Oldest first, one point per sample, at most `HISTORY_LENGTH`. */
   history: { cpu: (number | null)[]; gpu: (number | null)[]; io: (number | null)[] };
   warnings: Warning[];
@@ -126,6 +138,9 @@ export const LONG_HISTORY_MS = 24 * 60 * 60_000;
 export const LONG_HISTORY_POINTS = 288;
 export const LONG_HISTORY_INTERVAL_MS = 60_000;
 export const DISK_INTERVAL_MS = 30_000;
+export const NETWORK_INTERVAL_MS = 60_000;
+/** Older figures than this are no longer shown: the server stopped answering. */
+export const NETWORK_STALE_MS = 180_000;
 export const PROCESS_INTERVAL_MS = 10_000;
 export const PROCESS_LIMIT = 5;
 export const RETRY_UNAVAILABLE_MS = 60_000;
@@ -171,7 +186,7 @@ export const busiestDisk = (io: IoStats | Unavailable): DiskActivity | null => {
 export const warningKey = (warnings: Warning[]): string =>
   warnings.map((warning) => `${warning.kind}:${warning.target ?? ''}:${warning.level}`).sort().join('|');
 
-export const diskPercent = (disk: Disk): number => (disk.total > 0 ? (disk.used / disk.total) * 100 : 0);
+export const diskPercent = (disk: Pick<Disk, 'used' | 'total'>): number => (disk.total > 0 ? (disk.used / disk.total) * 100 : 0);
 
 /** The fullest disk, which the compact status section shows. */
 export const fullestDisk = (disks: DiskStats | Unavailable): Disk | null => {

@@ -86,6 +86,7 @@ const summary = {
   gpus: stats.gpus,
   disks: stats.disks,
   io: stats.io,
+  network: stats.network,
   history: { cpu: stats.history.cpu.length, gpu: stats.history.gpu.length },
   warnings: stats.warnings,
 };

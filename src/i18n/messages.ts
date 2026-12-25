@@ -43,6 +43,7 @@ export type Messages = {
   topGpu: string;
   history24h: string;
   average: string;
+  networkDrives: string;
 };
 
 const en: Messages = {
@@ -88,6 +89,7 @@ const en: Messages = {
   topGpu: 'Processes by GPU memory',
   history24h: 'Last 24 hours',
   average: 'Average {value}',
+  networkDrives: 'Network drives',
 };
 
 const de: Messages = {
@@ -133,6 +135,7 @@ const de: Messages = {
   topGpu: 'Prozesse nach GPU-Speicher',
   history24h: 'Letzte 24 Stunden',
   average: 'Mittelwert {value}',
+  networkDrives: 'Netzlaufwerke',
 };
 
 const es: Messages = {
@@ -178,6 +181,7 @@ const es: Messages = {
   topGpu: 'Procesos por memoria de GPU',
   history24h: 'Últimas 24 horas',
   average: 'Media {value}',
+  networkDrives: 'Unidades de red',
 };
 
 const fr: Messages = {
@@ -223,6 +227,7 @@ const fr: Messages = {
   topGpu: 'Processus par mémoire GPU',
   history24h: '24 dernières heures',
   average: 'Moyenne {value}',
+  networkDrives: 'Lecteurs réseau',
 };
 
 const ja: Messages = {
@@ -268,6 +273,7 @@ const ja: Messages = {
   topGpu: 'GPU メモリ使用量の多いプロセス',
   history24h: '直近 24 時間',
   average: '平均 {value}',
+  networkDrives: 'ネットワークドライブ',
 };
 
 const ko: Messages = {
@@ -313,6 +319,7 @@ const ko: Messages = {
   topGpu: 'GPU 메모리별 프로세스',
   history24h: '최근 24시간',
   average: '평균 {value}',
+  networkDrives: '네트워크 드라이브',
 };
 
 const nl: Messages = {
@@ -358,6 +365,7 @@ const nl: Messages = {
   topGpu: 'Processen op GPU-geheugen',
   history24h: 'Laatste 24 uur',
   average: 'Gemiddeld {value}',
+  networkDrives: 'Netwerkschijven',
 };
 
 const pl: Messages = {
@@ -403,6 +411,7 @@ const pl: Messages = {
   topGpu: 'Procesy według pamięci GPU',
   history24h: 'Ostatnie 24 godziny',
   average: 'Średnio {value}',
+  networkDrives: 'Dyski sieciowe',
 };
 
 const ptBR: Messages = {
@@ -448,6 +457,7 @@ const ptBR: Messages = {
   topGpu: 'Processos por memória da GPU',
   history24h: 'Últimas 24 horas',
   average: 'Média {value}',
+  networkDrives: 'Unidades de rede',
 };
 
 const tr: Messages = {
@@ -493,6 +503,7 @@ const tr: Messages = {
   topGpu: 'GPU belleğine göre işlemler',
   history24h: 'Son 24 saat',
   average: 'Ortalama {value}',
+  networkDrives: 'Ağ sürücüleri',
 };
 
 const uk: Messages = {
@@ -538,6 +549,7 @@ const uk: Messages = {
   topGpu: 'Процеси за пам’яттю GPU',
   history24h: 'Останні 24 години',
   average: 'Середнє {value}',
+  networkDrives: 'Мережеві диски',
 };
 
 const zhCN: Messages = {
@@ -583,6 +595,7 @@ const zhCN: Messages = {
   topGpu: '按 GPU 内存排序的进程',
   history24h: '最近 24 小时',
   average: '平均 {value}',
+  networkDrives: '网络驱动器',
 };
 
 const zhTW: Messages = {
@@ -628,6 +641,7 @@ const zhTW: Messages = {
   topGpu: '依 GPU 記憶體排序的處理程序',
   history24h: '最近 24 小時',
   average: '平均 {value}',
+  networkDrives: '網路磁碟機',
 };
 
 export const LOCALES = {

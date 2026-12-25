@@ -13,6 +13,8 @@ var BACKGROUND_INTERVAL_MS = 1e4;
 var LONG_HISTORY_MS = 24 * 60 * 60000;
 var LONG_HISTORY_POINTS = 288;
 var DISK_INTERVAL_MS = 30000;
+var NETWORK_INTERVAL_MS = 60000;
+var NETWORK_STALE_MS = 180000;
 var PROCESS_LIMIT = 5;
 var RETRY_UNAVAILABLE_MS = 60000;
 var FAILURES_BEFORE_UNAVAILABLE = 3;
@@ -394,15 +396,15 @@ var diskActivity = (previous, next, elapsedMs, disks) => {
   }
   return result;
 };
+var unescapeMount = (value) => value.replace(/\\([0-7]{3})/g, (_, code) => String.fromCharCode(parseInt(code, 8)));
 var parseMounts = (text) => {
-  const unescape = (value) => value.replace(/\\([0-7]{3})/g, (_, code) => String.fromCharCode(parseInt(code, 8)));
   const rows = [];
   for (const line of text.split(`
 `)) {
     const [source, mount] = line.split(" ");
     if (!source?.startsWith("/dev/") || source.startsWith("/dev/loop") || !mount)
       continue;
-    rows.push({ source: unescape(source), mount: unescape(mount) });
+    rows.push({ source: unescapeMount(source), mount: unescapeMount(mount) });
   }
   return rows;
 };
@@ -412,7 +414,7 @@ var KIB2 = 1024;
 var parseDf = (text) => {
   const rows = [];
   for (const line of text.split(/\r?\n/).slice(1)) {
-    const match = /^(\S+)\s+(\d+)\s+(\d+)\s+(\d+)\s+\d+%\s+(.+)$/.exec(line.trim());
+    const match = /^(\S.*?)\s+(\d+)\s+(\d+)\s+(\d+)\s+\d+%\s+(.+)$/.exec(line.trim());
     if (!match?.[1] || !match[5])
       continue;
     rows.push({
@@ -902,6 +904,135 @@ var createGpuCollector = (platform) => {
   } };
 };
 
+// src/service/collectors/network.ts
+import { execFile as execFile2 } from "node:child_process";
+
+// src/service/collectors/parse-network.ts
+var NETWORK_TYPE = /^(cifs|smb3|nfs|nfs4)$/;
+var parseNetworkMounts = (text) => {
+  const mounts = [];
+  for (const line of text.split(`
+`)) {
+    const [, mount, type] = line.split(" ");
+    if (mount && type && NETWORK_TYPE.test(type))
+      mounts.push(unescapeMount(mount));
+  }
+  return mounts;
+};
+var parentOf = (mount) => mount.slice(0, mount.lastIndexOf("/")) || "/";
+var nameOf = (mounts) => {
+  const [only] = mounts;
+  if (only !== undefined && mounts.length === 1)
+    return only;
+  const counts = new Map;
+  for (const mount of mounts)
+    counts.set(parentOf(mount), (counts.get(parentOf(mount)) ?? 0) + 1);
+  const parent = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? "";
+  return `${parent === "/" ? "" : parent}/…`;
+};
+var networkVolumes = (rows) => {
+  const groups = [];
+  for (const row of rows) {
+    if (row.size <= 0)
+      continue;
+    const group = groups.find((item) => item.row.size === row.size && Math.abs(item.row.used - row.used) < row.size / 1000);
+    if (group)
+      group.mounts.push(row.mount);
+    else
+      groups.push({ row, mounts: [row.mount] });
+  }
+  const leadsToOthers = (mount) => rows.some((row) => row.mount.startsWith(`${mount}/`));
+  return groups.filter((group) => !group.mounts.every(leadsToOthers)).map(({ row, mounts }) => ({
+    name: nameOf(mounts),
+    mounts: mounts.sort((a, b) => a.localeCompare(b)),
+    used: row.used,
+    total: row.used + row.available
+  })).sort((a, b) => a.name.localeCompare(b.name));
+};
+var parseCifsStats = (text) => {
+  const shares = new Map;
+  let share = null;
+  for (const line of text.split(`
+`)) {
+    const heading = /^\d+\) (\\\\.+?)\s*$/.exec(line);
+    if (heading?.[1]) {
+      share = heading[1];
+      continue;
+    }
+    const bytes = /^Bytes read: (\d+)\s+Bytes written: (\d+)/.exec(line);
+    if (!share || !bytes)
+      continue;
+    const sum = shares.get(share) ?? { read: 0, written: 0 };
+    shares.set(share, { read: sum.read + Number(bytes[1]), written: sum.written + Number(bytes[2]) });
+  }
+  return shares;
+};
+var trafficRate = (previous, next, elapsedMs) => {
+  if (elapsedMs <= 0)
+    return null;
+  let read = 0;
+  let written = 0;
+  for (const [share, after] of next) {
+    const before = previous.get(share);
+    if (!before || after.read < before.read || after.written < before.written)
+      continue;
+    read += after.read - before.read;
+    written += after.written - before.written;
+  }
+  return { readBytes: read * 1000 / elapsedMs, writeBytes: written * 1000 / elapsedMs };
+};
+
+// src/service/collectors/network.ts
+var DF_TIMEOUT_MS = 1e4;
+var BASELINE_MAX_MS = 30000;
+var dfOf = (mounts) => new Promise((resolve) => {
+  execFile2("/bin/df", ["-kP", "--", ...mounts], { timeout: DF_TIMEOUT_MS, killSignal: "SIGKILL" }, (_error, stdout) => resolve(stdout));
+});
+var createNetworkCollector = (platform, now, df = dfOf, read = readText) => {
+  if (platform !== "linux")
+    return { read: async () => unavailable("unsupported") };
+  let volumes = null;
+  let askedAt = -Infinity;
+  let asking = false;
+  let previous = null;
+  const refresh = (mounts) => {
+    if (asking || now() - askedAt < NETWORK_INTERVAL_MS)
+      return;
+    asking = true;
+    askedAt = now();
+    df(mounts).then((stdout) => {
+      const items = networkVolumes(parseDf(stdout));
+      if (items.length > 0)
+        volumes = { items, at: now() };
+    }).catch(() => {
+      return;
+    }).finally(() => {
+      asking = false;
+    });
+  };
+  return {
+    read: async () => {
+      const mounts = parseNetworkMounts(await read("/proc/self/mounts") ?? "");
+      if (mounts.length === 0) {
+        volumes = null;
+        return unavailable("no-device");
+      }
+      refresh(mounts);
+      const text = await read("/proc/fs/cifs/Stats");
+      const next = text === null ? null : { shares: parseCifsStats(text), at: now() };
+      const before = previous;
+      previous = next;
+      const rate = before && next && next.at - before.at <= BASELINE_MAX_MS ? trafficRate(before.shares, next.shares, next.at - before.at) : null;
+      const fresh = volumes && now() - volumes.at < NETWORK_STALE_MS;
+      if (!fresh && !volumes && now() - askedAt < DF_TIMEOUT_MS)
+        return unavailable("no-device");
+      if (!fresh || !volumes)
+        return unavailable("failed");
+      return { status: "ok", volumes: volumes.items, readBytes: rate?.readBytes ?? null, writeBytes: rate?.writeBytes ?? null };
+    }
+  };
+};
+
 // src/service/collectors/processes.ts
 import { readdir as readdir3 } from "node:fs/promises";
 
@@ -988,7 +1119,7 @@ var parseComputeApps = (text) => {
 
 // src/service/collectors/processes.ts
 var PRIME_MS = 500;
-var BASELINE_MAX_MS = 30000;
+var BASELINE_MAX_MS2 = 30000;
 var MIN_PERCENT = 0.05;
 var createProcessCollector = (platform, now, wait) => {
   if (platform !== "linux")
@@ -1020,7 +1151,7 @@ var createProcessCollector = (platform, now, wait) => {
     return topGpu(rows, PROCESS_LIMIT);
   };
   const measure = async () => {
-    if (!previous || now() - previous.at > BASELINE_MAX_MS) {
+    if (!previous || now() - previous.at > BASELINE_MAX_MS2) {
       previous = await readAll();
       await wait(PRIME_MS);
     }
@@ -1303,12 +1434,13 @@ var createSampler = (deps) => {
     const now = deps.now();
     const live = mode === "active";
     const readDisks = live && due(disks, now) && now >= disksDueAt;
-    const [cpuResult, memoryResult, gpuResult, ioResult, diskResult] = await Promise.all([
+    const [cpuResult, memoryResult, gpuResult, ioResult, diskResult, network] = await Promise.all([
       due(cpu, now) ? safely(deps.cpuMem.cpu) : null,
       due(memory, now) ? safely(deps.cpuMem.memory) : null,
       due(gpu, now) ? safely(deps.gpu.read) : null,
       due(io, now) ? safely(deps.io.read) : null,
-      readDisks ? safely(deps.disks) : null
+      readDisks ? safely(deps.disks) : null,
+      live ? safely(deps.network.read) : unavailable("no-device")
     ]);
     if (current !== generation)
       return;
@@ -1338,6 +1470,7 @@ var createSampler = (deps) => {
       gpus: gpu.value,
       disks: disks.value,
       io: io.value,
+      network,
       history: { cpu: [...cpuHistory], gpu: [...gpuHistory], io: [...ioHistory] },
       warnings: evaluateWarnings({
         cpu: cpu.value,
@@ -1431,6 +1564,7 @@ var sampler = createSampler({
   cpuMem: createCpuMemCollector(platform, container, now),
   gpu: createGpuCollector(platform),
   io: createDiskIoCollector(platform, container, now),
+  network: createNetworkCollector(platform, now),
   disks: () => readDisks(platform, container),
   background: history !== null,
   onSample: history?.add

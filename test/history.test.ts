@@ -14,6 +14,7 @@ const stats = (sampledAt: number, cpu: number): Stats => ({
   gpus: unavailable('no-device'),
   disks: unavailable('failed'),
   io: { status: 'ok', devices: [{ name: 'sda', mounts: [], readBytes: 0, writeBytes: 0, busy: 80 }] },
+  network: unavailable('no-device'),
   history: { cpu: [], gpu: [], io: [] },
   warnings: [],
 });
