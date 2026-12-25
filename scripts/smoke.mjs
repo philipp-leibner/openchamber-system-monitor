@@ -6,7 +6,10 @@
 //   EXPECT_CONTAINER=1 EXPECT_LIMIT_CORES=1 EXPECT_MEMORY_TOTAL=536870912 node scripts/smoke.mjs
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const entry = fileURLToPath(new URL('../dist/service/main.js', import.meta.url));
@@ -33,8 +36,10 @@ const inherited = new Set([
   'SYSTEMROOT', 'SYSTEMDRIVE', 'COMSPEC', 'PATHEXT', 'WINDIR',
 ]);
 const env = Object.fromEntries(Object.entries(process.env).filter(([name, value]) => value && inherited.has(name.toUpperCase())));
+const dataDir = mkdtempSync(join(tmpdir(), 'system-monitor-'));
+process.on('exit', () => rmSync(dataDir, { recursive: true, force: true }));
 const child = spawn(runtime, [entry], {
-  env: { ...env, OPENCHAMBER_SERVICE_PORT: String(port), OPENCHAMBER_SERVICE_TOKEN: token, ELECTRON_RUN_AS_NODE: '1' },
+  env: { ...env, OPENCHAMBER_SERVICE_PORT: String(port), OPENCHAMBER_SERVICE_TOKEN: token, OPENCHAMBER_SERVICE_DATA_DIR: dataDir, ELECTRON_RUN_AS_NODE: '1' },
   stdio: ['ignore', 'inherit', 'inherit'],
 });
 
@@ -108,6 +113,10 @@ const { status: processStatus, body: processes } = await get('/processes');
 if (processStatus !== 200) fail(`/processes answered ${processStatus}`);
 if (processes.status !== (process.platform === 'linux' ? 'ok' : 'unavailable')) fail(`processes is ${processes.status}`);
 if (!process.env.CI) console.log(JSON.stringify(processes, null, 2));
+
+const { status: historyStatus, body: history } = await get('/history');
+if (historyStatus !== 200) fail(`/history answered ${historyStatus}`);
+if (process.platform === 'linux' && typeof history.cpu?.at(-1) !== 'number') fail('/history has no current point');
 
 child.kill();
 console.log('SMOKE OK');

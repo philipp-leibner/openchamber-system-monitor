@@ -1,7 +1,6 @@
 import { HISTORY_LENGTH } from '../shared/stats.ts';
 
 const SVG = 'http://www.w3.org/2000/svg';
-const WIDTH = HISTORY_LENGTH - 1;
 const HEIGHT = 100;
 
 /**
@@ -9,14 +8,14 @@ const HEIGHT = 100;
  * line rather than drawing it at 0. Right-aligned, so a short history grows
  * in from the right like a live chart.
  */
-export const sparkline = (points: (number | null)[], label: string): SVGSVGElement => {
+export const sparkline = (points: (number | null)[], label: string, length = HISTORY_LENGTH): SVGSVGElement => {
   const svg = document.createElementNS(SVG, 'svg');
-  svg.setAttribute('viewBox', `0 0 ${WIDTH} ${HEIGHT}`);
+  svg.setAttribute('viewBox', `0 0 ${length - 1} ${HEIGHT}`);
   svg.setAttribute('preserveAspectRatio', 'none');
   svg.setAttribute('class', 'spark');
   svg.setAttribute('role', 'img');
   svg.setAttribute('aria-label', label);
-  const offset = HISTORY_LENGTH - points.length;
+  const offset = length - points.length;
   const segments: string[][] = [];
   let segment: string[] = [];
   points.forEach((point, index) => {

@@ -9,15 +9,16 @@ An [OpenChamber](https://github.com/openchamber/openchamber) extension that show
   <img src="docs/status.png" alt="Compact System section in the Work Status panel" width="300">
 </p>
 
-- **Rail panel**: CPU overall and per core with a two-minute chart and load average, memory and swap, every GPU with utilization and memory, every disk.
-- **Work Status section**: four compact bars for CPU, memory, the busiest GPU and the fullest disk.
+- **Rail panel**: CPU overall and per core with a two-minute chart and load average, memory and swap, every GPU with utilization and memory (NVIDIA: temperature and power), every disk.
+- **More on Linux**: disk activity (speed and busy time), I/O wait, the processes that use the most CPU and GPU memory, and charts of the last 24 hours.
+- **Work Status section**: compact bars for CPU, memory, the busiest GPU, the fullest disk and, on Linux, the busiest disk.
 - **Badge**: the rail icon counts active warnings, so you notice a full disk without opening anything.
 - **Containers**: inside a Linux container it shows the container's CPU and memory limits, marked as *Container*.
 - Follows the OpenChamber theme and language (all 13 OpenChamber locales).
 
 ## Install
 
-You need OpenChamber 2.0.1 or newer, on desktop or web. VS Code and mobile do not load extensions.
+You need OpenChamber 2.7.0 or newer, on desktop or web. VS Code and mobile do not load extensions.
 
 1. Open **Settings → Extensions**.
 2. Paste `https://github.com/fuchs-alexander/openchamber-system-monitor` and click **add**.
@@ -31,11 +32,16 @@ Everything is measured on the machine where the OpenChamber **server** runs. If 
 
 | | macOS | Linux | Windows |
 |---|---|---|---|
-| CPU | `os.cpus()` | `os.cpus()`, cgroup limit in a container | `os.cpus()` |
+| CPU | `os.cpus()` | `/proc/stat`, cgroup limit in a container | `os.cpus()` |
 | Load average | `os.loadavg()` | `os.loadavg()` | – (Windows has none) |
 | Memory | `vm_stat` (like Activity Monitor), `sysctl vm.swapusage` | `/proc/meminfo`, cgroup limit in a container | `os.totalmem()` / `os.freemem()` |
 | GPU | `ioreg` (Apple Silicon and Intel) | `nvidia-smi`, AMD via `/sys/class/drm` | `nvidia-smi`, otherwise WMI GPU performance counters |
 | Disks | `df`, APFS volumes folded into their container | `df`, real filesystems only | `Win32_LogicalDisk` |
+| Disk activity, I/O wait | – | `/proc/diskstats`, `/proc/stat`; not in a container | – |
+| Processes | – | `/proc/<pid>`, `nvidia-smi` | – |
+| Last 24 hours | – | one averaged point per minute | – |
+
+Processes with the same name share a row. For Python, Node and other interpreters the row also names the script. The service never sends other command-line arguments to the panel, because they can hold secrets.
 
 A value the system does not provide is shown as *not available*, never as 0.
 
@@ -53,7 +59,7 @@ The badge on the rail icon shows how many warnings are active. OpenChamber clear
 
 The panel runs in a sandboxed iframe that cannot read anything from the system. A small Node service in this package does the measuring. OpenChamber starts it with its own runtime, on `127.0.0.1` only, and passes the panel's requests through.
 
-The service only reads. It runs these commands, depending on the system: `df`, `ioreg`, `vm_stat`, `sysctl`, `nvidia-smi`, `powershell`. It measures only while a panel or the status section asks (every 2 seconds) and goes idle 30 seconds after the last request.
+The service only reads. It runs these commands, depending on the system: `df`, `ioreg`, `vm_stat`, `sysctl`, `nvidia-smi`, `powershell`. It measures every 2 seconds while a panel or the status section asks. 30 seconds after the last request it goes idle on macOS and Windows. On Linux it goes on every 10 seconds for the 24-hour charts and saves one line per minute to `history.jsonl` in the extension's data folder (under 1 MB). OpenChamber deletes that folder with the extension.
 
 ## Known limits
 

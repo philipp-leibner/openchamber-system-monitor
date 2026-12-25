@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { createSampler, settle, type SamplerDeps } from '../src/service/sampler.ts';
 import { evaluateWarnings, sustainedHigh, SUSTAINED_SAMPLES } from '../src/service/warnings.ts';
 import {
+  BACKGROUND_INTERVAL_MS,
   HISTORY_LENGTH,
   IDLE_STOP_MS,
   RETRY_UNAVAILABLE_MS,
@@ -125,6 +126,33 @@ describe('sampler', () => {
     const again = await sampler.stats();
     expect(h.calls.prime).toBe(2);
     expect(again.history.cpu).toEqual([10]);
+  });
+
+  test('background: slow pace without a frame, live pace with one, and back', async () => {
+    const h = harness();
+    let samples = 0;
+    const sampler = createSampler({ ...h.deps, background: true, onSample: () => { samples += 1; } });
+    sampler.startBackground();
+    await flush();
+    await h.advance(BACKGROUND_INTERVAL_MS * 3);
+    expect(samples).toBe(4);
+    expect(h.calls.disks).toBe(0);
+    expect(sampler.running()).toBe(false);
+
+    const stats = await sampler.stats();
+    expect(sampler.running()).toBe(true);
+    expect(stats.disks.status).toBe('ok');
+    expect(stats.history.cpu).toEqual([10]);
+    expect(h.pending()).toBe(1);
+
+    await h.advance(IDLE_STOP_MS + SAMPLE_INTERVAL_MS);
+    expect(sampler.running()).toBe(false);
+    expect(h.pending()).toBe(1);
+    const before = samples;
+    await h.advance(BACKGROUND_INTERVAL_MS * 2);
+    expect(samples).toBe(before + 2);
+    sampler.stop();
+    expect(h.pending()).toBe(0);
   });
 
   test('keeps the last good value through two failures, reports the third', async () => {

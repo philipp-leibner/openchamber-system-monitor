@@ -1,4 +1,4 @@
-import type { ProcessStats, Stats, Unavailable } from '../shared/stats.ts';
+import type { LongHistory, ProcessStats, Stats, Unavailable } from '../shared/stats.ts';
 
 // Boundary check for the service answer. The service is ours, so this guards
 // against a mismatched version (old service, new frame) rather than an attacker:
@@ -44,6 +44,19 @@ export const readProcesses = (body: string): ProcessStats | Unavailable | null =
     const parsed: unknown = JSON.parse(body);
     const valid = isSource(parsed) && hasArray(parsed, 'cpu') && hasArray(parsed, 'gpu');
     return valid ? parsed as ProcessStats | Unavailable : null;
+  } catch {
+    return null;
+  }
+};
+
+/** The `/history` answer, or `null` when it is not one. */
+export const readHistory = (body: string): LongHistory | Unavailable | null => {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (!isObject(parsed) || !isSource(parsed)) return null;
+    const valid = field(parsed, 'status') !== 'ok'
+      || ['cpu', 'memory', 'gpu', 'io'].every((key) => isSeries(field(parsed, key)));
+    return valid ? parsed as LongHistory | Unavailable : null;
   } catch {
     return null;
   }

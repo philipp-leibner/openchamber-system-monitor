@@ -5,18 +5,21 @@ import { format, type Messages } from '../i18n/messages.ts';
 import { blockedText } from '../frame/blocked.ts';
 import { describeUnavailable, diskName, formatBytes, formatCelsius, formatCores, formatNumber, formatPercent, formatWatts } from '../frame/format.ts';
 import { startFrame } from '../frame/host.ts';
-import { readProcesses } from '../frame/read-stats.ts';
+import { readHistory, readProcesses } from '../frame/read-stats.ts';
 import { startSidePoller } from '../frame/side-poller.ts';
 import { sparkline, SPARKLINE_CSS } from '../frame/sparkline.ts';
 import { BASE_CSS, createMeter, element, installStyle } from '../frame/ui.ts';
 import {
   diskPercent,
   levelForPercent,
+  LONG_HISTORY_INTERVAL_MS,
+  LONG_HISTORY_POINTS,
   PROCESS_INTERVAL_MS,
   type CpuStats,
   type DiskStats,
   type GpuStats,
   type IoStats,
+  type LongHistory,
   type MemoryStats,
   type ProcessStats,
   type Stats,
@@ -67,7 +70,8 @@ const warningText = (warning: Warning, stats: Stats, t: Messages): string => {
   return format(t.warnDisk, { target: disk ? diskName(disk, t) : warning.target ?? t.disk });
 };
 
-/** Arrives on its own, slower schedule; the next `/stats` render shows it. */
+// Both arrive on their own, slower schedule; the next `/stats` render shows them.
+let longHistory: LongHistory | Unavailable | null = null;
 let processes: ProcessStats | Unavailable | null = null;
 
 const processRows = (title: string, rows: { name: string; count: number; value: string }[]): HTMLElement => {
@@ -256,6 +260,26 @@ const ioSection = (io: IoStats | Unavailable, stats: Stats, t: Messages, locale:
   return node;
 };
 
+const longHistorySection = (t: Messages, locale: string): HTMLElement | null => {
+  if (longHistory?.status !== 'ok') return null;
+  const node = section(t.history24h);
+  const rows: [string, (number | null)[]][] = [
+    [t.cpu, longHistory.cpu], [t.memory, longHistory.memory], [t.gpu, longHistory.gpu], [t.diskIo, longHistory.io],
+  ];
+  for (const [name, points] of rows) {
+    const known = points.filter((point) => point !== null);
+    if (known.length === 0) continue;
+    const mean = known.reduce((sum, value) => sum + value, 0) / known.length;
+    const block = element('div', 'device');
+    block.append(sparkline(points, `${name} · ${t.history24h}`, LONG_HISTORY_POINTS));
+    const caption = element('div', 'caption');
+    caption.append(element('span', '', name), element('span', '', format(t.average, { value: formatPercent(mean, locale) })));
+    block.append(caption);
+    node.append(block);
+  }
+  return node.childElementCount > 1 ? node : null;
+};
+
 const host = startFrame(({ state, t, locale, retry }) => {
   if (state.kind === 'loading') {
     const note = element('div', 'center');
@@ -298,6 +322,7 @@ const host = startFrame(({ state, t, locale, retry }) => {
       nodes.push(slot);
     }
   }
+  const day = longHistorySection(t, locale);
   const io = ioSection(stats.io, stats, t, locale);
   nodes.push(
     cpuSection(stats.cpu, stats, t, locale),
@@ -305,8 +330,10 @@ const host = startFrame(({ state, t, locale, retry }) => {
     gpuSection(stats.gpus, stats, t, locale),
     ...(io ? [io] : []),
     diskSection(stats.disks, t, locale),
+    ...(day ? [day] : []),
   );
   root.replaceChildren(...nodes.filter((node) => node.childNodes.length > 0));
 });
 
 startSidePoller(host, '/processes', PROCESS_INTERVAL_MS, readProcesses, (value) => { processes = value; });
+startSidePoller(host, '/history', LONG_HISTORY_INTERVAL_MS, readHistory, (value) => { longHistory = value; });

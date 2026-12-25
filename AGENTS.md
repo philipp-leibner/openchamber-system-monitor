@@ -5,9 +5,9 @@ OpenChamber extension (SDK `@openchamber/sdk`, manifest in `package.json` → `o
 ## Layout
 
 - `src/shared/stats.ts`: the `/stats` contract, limits and thresholds. Both sides import it.
-- `src/service/`: the service. `main.ts` (HTTP on 127.0.0.1, token check), `sampler.ts` (2 s tick, 30 s idle stop, history, failure policy), `warnings.ts`, `env.ts` (platform, container).
-- `src/service/collectors/parse-*.ts`: **pure** parsers, text in, typed values out. `cpu-mem.ts`, `gpu.ts`, `disks.ts`, `windows.ts` run the tools and call the parsers.
-- `src/frame/`: shared frame code: host wiring, poller, `/stats` boundary check, formatting, UI helpers.
+- `src/service/`: the service. `main.ts` (HTTP on 127.0.0.1, token check), `sampler.ts` (2 s tick, 10 s in the background on Linux, 30 s idle stop, history, failure policy), `history.ts` (24-hour history, one line per minute in the data folder), `warnings.ts`, `env.ts` (platform, container).
+- `src/service/collectors/parse-*.ts`: **pure** parsers, text in, typed values out. `cpu-mem.ts`, `gpu.ts`, `disks.ts`, `disk-io.ts`, `processes.ts`, `windows.ts` run the tools and call the parsers.
+- `src/frame/`: shared frame code: host wiring, poller, side poller for `/processes` and `/history`, `/stats` boundary check, formatting, UI helpers.
 - `src/panel/`, `src/status/`: the rail panel and the Work Status section.
 - `src/i18n/messages.ts`: all 13 OpenChamber locales.
 - `test/`: `bun test`; `test/fixtures/` holds real tool output.
@@ -35,6 +35,7 @@ The preview only polls while its tab is visible, like inside OpenChamber.
 - New UI text goes into all 13 locales with the same placeholders; `test/frame.test.ts` enforces it.
 - Run `bun run build` after every source change and commit `dist/` with it. CI fails when `dist/` is stale.
 - No runtime dependencies besides `@openchamber/sdk`, which is bundled.
+- Never send command-line arguments to a frame; `processLabel` keeps the program and script name only.
 - Thresholds live in `src/shared/stats.ts`; do not duplicate them.
 
 ## Releasing

@@ -41,6 +41,8 @@ export type Messages = {
   ioWait: string;
   topCpu: string;
   topGpu: string;
+  history24h: string;
+  average: string;
 };
 
 const en: Messages = {
@@ -84,6 +86,8 @@ const en: Messages = {
   ioWait: 'I/O wait {value}',
   topCpu: 'Processes by CPU',
   topGpu: 'Processes by GPU memory',
+  history24h: 'Last 24 hours',
+  average: 'Average {value}',
 };
 
 const de: Messages = {
@@ -127,6 +131,8 @@ const de: Messages = {
   ioWait: 'I/O-Wartezeit {value}',
   topCpu: 'Prozesse nach CPU',
   topGpu: 'Prozesse nach GPU-Speicher',
+  history24h: 'Letzte 24 Stunden',
+  average: 'Mittelwert {value}',
 };
 
 const es: Messages = {
@@ -170,6 +176,8 @@ const es: Messages = {
   ioWait: 'Espera de E/S {value}',
   topCpu: 'Procesos por CPU',
   topGpu: 'Procesos por memoria de GPU',
+  history24h: 'Últimas 24 horas',
+  average: 'Media {value}',
 };
 
 const fr: Messages = {
@@ -213,6 +221,8 @@ const fr: Messages = {
   ioWait: 'Attente E/S {value}',
   topCpu: 'Processus par CPU',
   topGpu: 'Processus par mémoire GPU',
+  history24h: '24 dernières heures',
+  average: 'Moyenne {value}',
 };
 
 const ja: Messages = {
@@ -256,6 +266,8 @@ const ja: Messages = {
   ioWait: 'I/O 待ち {value}',
   topCpu: 'CPU 使用率の高いプロセス',
   topGpu: 'GPU メモリ使用量の多いプロセス',
+  history24h: '直近 24 時間',
+  average: '平均 {value}',
 };
 
 const ko: Messages = {
@@ -299,6 +311,8 @@ const ko: Messages = {
   ioWait: 'I/O 대기 {value}',
   topCpu: 'CPU 사용량별 프로세스',
   topGpu: 'GPU 메모리별 프로세스',
+  history24h: '최근 24시간',
+  average: '평균 {value}',
 };
 
 const nl: Messages = {
@@ -342,6 +356,8 @@ const nl: Messages = {
   ioWait: 'I/O-wachttijd {value}',
   topCpu: 'Processen op CPU',
   topGpu: 'Processen op GPU-geheugen',
+  history24h: 'Laatste 24 uur',
+  average: 'Gemiddeld {value}',
 };
 
 const pl: Messages = {
@@ -385,6 +401,8 @@ const pl: Messages = {
   ioWait: 'Oczekiwanie na we/wy {value}',
   topCpu: 'Procesy według CPU',
   topGpu: 'Procesy według pamięci GPU',
+  history24h: 'Ostatnie 24 godziny',
+  average: 'Średnio {value}',
 };
 
 const ptBR: Messages = {
@@ -428,6 +446,8 @@ const ptBR: Messages = {
   ioWait: 'Espera de E/S {value}',
   topCpu: 'Processos por CPU',
   topGpu: 'Processos por memória da GPU',
+  history24h: 'Últimas 24 horas',
+  average: 'Média {value}',
 };
 
 const tr: Messages = {
@@ -471,6 +491,8 @@ const tr: Messages = {
   ioWait: 'G/Ç bekleme {value}',
   topCpu: 'CPU kullanımına göre işlemler',
   topGpu: 'GPU belleğine göre işlemler',
+  history24h: 'Son 24 saat',
+  average: 'Ortalama {value}',
 };
 
 const uk: Messages = {
@@ -514,6 +536,8 @@ const uk: Messages = {
   ioWait: 'Очікування I/O {value}',
   topCpu: 'Процеси за CPU',
   topGpu: 'Процеси за пам’яттю GPU',
+  history24h: 'Останні 24 години',
+  average: 'Середнє {value}',
 };
 
 const zhCN: Messages = {
@@ -557,6 +581,8 @@ const zhCN: Messages = {
   ioWait: 'I/O 等待 {value}',
   topCpu: '按 CPU 排序的进程',
   topGpu: '按 GPU 内存排序的进程',
+  history24h: '最近 24 小时',
+  average: '平均 {value}',
 };
 
 const zhTW: Messages = {
@@ -600,6 +626,8 @@ const zhTW: Messages = {
   ioWait: 'I/O 等待 {value}',
   topCpu: '依 CPU 排序的處理程序',
   topGpu: '依 GPU 記憶體排序的處理程序',
+  history24h: '最近 24 小時',
+  average: '平均 {value}',
 };
 
 export const LOCALES = {

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0
+
+Needs OpenChamber 2.7.0 or newer.
+
+- Linux: read and write speed and busy time of every physical disk, with a two-minute chart. The Work Status section shows the busiest disk.
+- Linux: a chart of the last 24 hours for CPU, memory, GPU and disk activity. The service keeps running and measures every 10 seconds while no view is open.
+- Linux: the processes that use the most CPU and GPU memory.
+- NVIDIA: temperature and power.
+- Linux: I/O wait. CPU usage no longer reads too high while cores wait for a disk.
+
 ## 1.0.2
 
 - The system disk is called "System (/)" in the panel and in warnings instead of just "/".

@@ -88,6 +88,15 @@ export type GpuProcess = { name: string; count: number; memory: number | null };
 /** The `/processes` answer. `gpu` is empty without an NVIDIA GPU. */
 export type ProcessStats = { status: 'ok'; cpu: CpuProcess[]; gpu: GpuProcess[] };
 
+/** The `/history` answer: 0..100 averages, oldest first, always `LONG_HISTORY_POINTS` long. */
+export type LongHistory = {
+  status: 'ok';
+  cpu: (number | null)[];
+  memory: (number | null)[];
+  gpu: (number | null)[];
+  io: (number | null)[];
+};
+
 export type WarningKind = 'disk' | 'memory' | 'cpu' | 'gpu';
 export type WarningLevel = 'warn' | 'critical';
 export type Warning = { kind: WarningKind; target: string | null; level: WarningLevel };
@@ -110,6 +119,12 @@ export type Stats = {
 export const SAMPLE_INTERVAL_MS = 2_000;
 export const HISTORY_LENGTH = 60;
 export const IDLE_STOP_MS = 30_000;
+/** Sampling pace for the 24-hour history while no frame asks. */
+export const BACKGROUND_INTERVAL_MS = 10_000;
+export const LONG_HISTORY_MS = 24 * 60 * 60_000;
+/** One point per five minutes. */
+export const LONG_HISTORY_POINTS = 288;
+export const LONG_HISTORY_INTERVAL_MS = 60_000;
 export const DISK_INTERVAL_MS = 30_000;
 export const PROCESS_INTERVAL_MS = 10_000;
 export const PROCESS_LIMIT = 5;

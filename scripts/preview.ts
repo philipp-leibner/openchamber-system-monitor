@@ -8,7 +8,9 @@
 // `/stats` to a real service started from dist/. Run `bun run build` first.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { resolve } from 'node:path';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dir, '..');
 const port = Number(process.argv[2] ?? 4790);
@@ -16,7 +18,7 @@ const servicePort = port + 1;
 const token = randomBytes(16).toString('hex');
 
 const service = spawn(process.execPath, [resolve(root, 'dist/service/main.js')], {
-  env: { ...process.env, OPENCHAMBER_SERVICE_PORT: String(servicePort), OPENCHAMBER_SERVICE_TOKEN: token },
+  env: { ...process.env, OPENCHAMBER_SERVICE_PORT: String(servicePort), OPENCHAMBER_SERVICE_TOKEN: token, OPENCHAMBER_SERVICE_DATA_DIR: mkdtempSync(join(tmpdir(), 'system-monitor-')) },
   stdio: ['ignore', 'inherit', 'inherit'],
 });
 process.on('exit', () => service.kill());

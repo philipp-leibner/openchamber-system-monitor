@@ -1,5 +1,6 @@
 // src/service/main.ts
 import http from "node:http";
+import { join } from "node:path";
 
 // src/service/collectors/cpu-mem.ts
 import os from "node:os";
@@ -8,6 +9,9 @@ import os from "node:os";
 var SAMPLE_INTERVAL_MS = 2000;
 var HISTORY_LENGTH = 60;
 var IDLE_STOP_MS = 30000;
+var BACKGROUND_INTERVAL_MS = 1e4;
+var LONG_HISTORY_MS = 24 * 60 * 60000;
+var LONG_HISTORY_POINTS = 288;
 var DISK_INTERVAL_MS = 30000;
 var PROCESS_LIMIT = 5;
 var RETRY_UNAVAILABLE_MS = 60000;
@@ -1066,6 +1070,133 @@ var detectContainer = async (platform) => {
   });
 };
 
+// src/service/history.ts
+import { appendFile, readFile as readFile3, rename, writeFile } from "node:fs/promises";
+var MINUTE_MS = 60000;
+var MINUTES = LONG_HISTORY_MS / MINUTE_MS;
+var KEYS = ["cpu", "memory", "gpu", "io"];
+var historyFile = (path) => ({
+  read: () => readFile3(path, "utf8").catch(() => ""),
+  append: (text) => appendFile(path, text, { mode: 384 }),
+  replace: async (text) => {
+    await writeFile(`${path}.tmp`, text, { mode: 384 });
+    await rename(`${path}.tmp`, path);
+  }
+});
+var isValue = (value) => value === null || typeof value === "number" && Number.isFinite(value);
+var parseHistory = (text) => {
+  const points = [];
+  for (const line of text.split(`
+`)) {
+    if (!line)
+      continue;
+    try {
+      const row = JSON.parse(line);
+      if (typeof row !== "object" || row === null)
+        continue;
+      const at = Reflect.get(row, "at");
+      if (typeof at !== "number" || !KEYS.every((key) => isValue(Reflect.get(row, key))))
+        continue;
+      points.push(row);
+    } catch {}
+  }
+  return points;
+};
+var average = (values) => {
+  const known = values.filter((value) => value !== null);
+  if (known.length === 0)
+    return null;
+  return Math.round(known.reduce((sum, value) => sum + value, 0) / known.length * 10) / 10;
+};
+var averageAll = (rows) => ({
+  cpu: average(rows.map((row) => row.cpu)),
+  memory: average(rows.map((row) => row.memory)),
+  gpu: average(rows.map((row) => row.gpu)),
+  io: average(rows.map((row) => row.io))
+});
+var foldHistory = (points, now) => {
+  const step = LONG_HISTORY_MS / LONG_HISTORY_POINTS;
+  const start = (Math.floor(now / step) + 1) * step - LONG_HISTORY_MS;
+  const steps = Array.from({ length: LONG_HISTORY_POINTS }, () => []);
+  for (const point of points)
+    steps[Math.floor((point.at - start) / step)]?.push(point);
+  const folded = steps.map(averageAll);
+  return {
+    status: "ok",
+    cpu: folded.map((row) => row.cpu),
+    memory: folded.map((row) => row.memory),
+    gpu: folded.map((row) => row.gpu),
+    io: folded.map((row) => row.io)
+  };
+};
+var createHistory = (file, now) => {
+  let points = [];
+  let minute = 0;
+  let samples = [];
+  let linesInFile = 0;
+  let writing = Promise.resolve();
+  let warned = false;
+  const serialize = (rows) => rows.map((row) => `${JSON.stringify(row)}
+`).join("");
+  const trim = () => {
+    const oldest = now() - LONG_HISTORY_MS;
+    points = points.filter((point) => point.at >= oldest && point.at <= now());
+  };
+  const write = (job) => {
+    writing = writing.then(job).catch((error) => {
+      if (!warned)
+        console.error("History could not be saved:", error);
+      warned = true;
+    });
+  };
+  const closeMinute = () => {
+    if (samples.length === 0)
+      return;
+    const point = { at: minute, ...averageAll(samples) };
+    samples = [];
+    points.push(point);
+    trim();
+    linesInFile += 1;
+    if (linesInFile > MINUTES * 2) {
+      linesInFile = points.length;
+      const text = serialize(points);
+      write(() => file.replace(text));
+    } else {
+      write(() => file.append(serialize([point])));
+    }
+  };
+  return {
+    load: async () => {
+      const text = await file.read();
+      points = parseHistory(text);
+      trim();
+      linesInFile = points.length;
+      const kept = serialize(points);
+      if (kept !== text)
+        write(() => file.replace(kept));
+    },
+    add: (stats) => {
+      const current = Math.floor(stats.sampledAt / MINUTE_MS) * MINUTE_MS;
+      if (current !== minute) {
+        closeMinute();
+        minute = current;
+      }
+      const { cpu, memory } = stats;
+      samples.push({
+        cpu: cpu.status === "ok" ? cpu.total : null,
+        memory: memory.status === "ok" && memory.total > 0 ? memory.used / memory.total * 100 : null,
+        gpu: busiestGpu(stats.gpus),
+        io: busiestDisk(stats.io)?.busy ?? null
+      });
+    },
+    read: () => {
+      trim();
+      const open = samples.length > 0 ? [{ at: minute, ...averageAll(samples) }] : [];
+      return foldHistory([...points, ...open], now());
+    }
+  };
+};
+
 // src/service/warnings.ts
 var SUSTAINED_SAMPLES = 30;
 var sustainedHigh = (history) => {
@@ -1133,7 +1264,7 @@ var pushHistory = (history, value) => {
 };
 var createSampler = (deps) => {
   let generation = 0;
-  let active = false;
+  let mode = "stopped";
   let lastRequest = 0;
   let cancelTimer = null;
   let first = null;
@@ -1161,7 +1292,7 @@ var createSampler = (deps) => {
   };
   const stop = () => {
     generation += 1;
-    active = false;
+    mode = "stopped";
     first = null;
     cancelTimer?.();
     cancelTimer = null;
@@ -1170,7 +1301,8 @@ var createSampler = (deps) => {
   };
   const tick = async (current) => {
     const now = deps.now();
-    const readDisks = due(disks, now) && now >= disksDueAt;
+    const live = mode === "active";
+    const readDisks = live && due(disks, now) && now >= disksDueAt;
     const [cpuResult, memoryResult, gpuResult, ioResult, diskResult] = await Promise.all([
       due(cpu, now) ? safely(deps.cpuMem.cpu) : null,
       due(memory, now) ? safely(deps.cpuMem.memory) : null,
@@ -1193,9 +1325,11 @@ var createSampler = (deps) => {
       settle(disks, Array.isArray(diskResult) ? { status: "ok", items: diskResult, sampledAt: settledAt } : diskResult, settledAt);
       disksDueAt = settledAt + DISK_INTERVAL_MS;
     }
-    pushHistory(cpuHistory, cpu.value.status === "ok" ? cpu.value.total : null);
-    pushHistory(gpuHistory, busiestGpu(gpu.value));
-    pushHistory(ioHistory, busiestDisk(io.value)?.busy ?? null);
+    if (live) {
+      pushHistory(cpuHistory, cpu.value.status === "ok" ? cpu.value.total : null);
+      pushHistory(gpuHistory, busiestGpu(gpu.value));
+      pushHistory(ioHistory, busiestDisk(io.value)?.busy ?? null);
+    }
     snapshot = {
       sampledAt: settledAt,
       environment: { platform: deps.platform, container: deps.container },
@@ -1213,24 +1347,26 @@ var createSampler = (deps) => {
         gpuHistory
       })
     };
+    deps.onSample?.(snapshot);
   };
   const loop = (current) => {
     cancelTimer = deps.schedule(() => {
       cancelTimer = null;
       if (current !== generation)
         return;
-      if (deps.now() - lastRequest >= IDLE_STOP_MS) {
+      if (mode === "active" && deps.now() - lastRequest >= IDLE_STOP_MS) {
         stop();
+        startBackground();
         return;
       }
       tick(current).finally(() => {
         if (current === generation)
           loop(current);
       });
-    }, SAMPLE_INTERVAL_MS);
+    }, mode === "active" ? SAMPLE_INTERVAL_MS : BACKGROUND_INTERVAL_MS);
   };
-  const start = () => {
-    active = true;
+  const start = (next) => {
+    mode = next;
     const current = generation;
     return (async () => {
       await Promise.all([deps.cpuMem.prime(), deps.io.prime()].map((primed) => primed.catch(() => {
@@ -1244,19 +1380,27 @@ var createSampler = (deps) => {
         loop(current);
     })();
   };
+  const startBackground = () => {
+    if (deps.background && mode === "stopped")
+      start("background");
+  };
   return {
     stats: async () => {
       lastRequest = deps.now();
-      if (!active)
-        first = start();
+      if (mode !== "active") {
+        if (mode === "background")
+          stop();
+        first = start("active");
+      }
       if (first)
         await first;
       if (!snapshot)
         throw new Error("Sampling stopped before the first reading.");
       return snapshot;
     },
+    startBackground,
     stop,
-    running: () => active
+    running: () => mode === "active"
   };
 };
 
@@ -1272,6 +1416,9 @@ var container = await detectContainer(platform);
 var now = () => Date.now();
 var wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 var processes = createProcessCollector(platform, now, wait);
+var dataDir = process.env.OPENCHAMBER_SERVICE_DATA_DIR;
+var history = platform === "linux" && dataDir ? createHistory(historyFile(join(dataDir, "history.jsonl")), now) : null;
+await history?.load();
 var sampler = createSampler({
   now,
   wait,
@@ -1284,7 +1431,9 @@ var sampler = createSampler({
   cpuMem: createCpuMemCollector(platform, container, now),
   gpu: createGpuCollector(platform),
   io: createDiskIoCollector(platform, container, now),
-  disks: () => readDisks(platform, container)
+  disks: () => readDisks(platform, container),
+  background: history !== null,
+  onSample: history?.add
 });
 var send = (res, status, body) => {
   res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
@@ -1304,6 +1453,10 @@ var server = http.createServer((req, res) => {
     sampler.stats().then((stats) => send(res, 200, stats), () => send(res, 503, { error: "not-ready" }));
     return;
   }
+  if (pathname === "/history" && req.method === "GET") {
+    send(res, 200, history?.read() ?? unavailable("unsupported"));
+    return;
+  }
   if (pathname === "/processes" && req.method === "GET") {
     processes.read().then((value) => send(res, 200, value), () => send(res, 503, { error: "not-ready" }));
     return;
@@ -1318,3 +1471,4 @@ var shutdown = () => {
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);
 server.listen(port, "127.0.0.1");
+sampler.startBackground();

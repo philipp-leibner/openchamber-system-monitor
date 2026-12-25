@@ -18,6 +18,7 @@ The service measures and computes; the frames only draw. One service per OpenCha
 
 - First request primes the CPU baseline, waits 500 ms, measures, then ticks every 2 s.
 - 30 s without a request: stop, end helper processes, drop the history.
+- Linux, since 1.1.0: instead of stopping, sample every 10 s for the 24-hour history (`service.keepRunning`). macOS and Windows still stop, because a reading there starts helper processes.
 - Disks every 30 s. A failing source keeps its last value for two failures and reports `unavailable` on the third; anything unavailable is retried after 60 s.
 
 ## Sources
@@ -33,6 +34,6 @@ See the README table. Decisions worth knowing:
 
 Disk and memory: warn at 90 %, critical at 95 %. CPU and GPU: warn after 60 s at or above 90 %. The badge counts active warnings; the status section sets it only when the set of warnings changes, so opening the panel (which clears it) does not bring it straight back.
 
-## Out of scope for 1.0
+## Out of scope
 
-Settings, network, disk I/O, temperatures, battery, processes, container detection on macOS/Windows hosts, VS Code and mobile (OpenChamber loads no extensions there).
+Settings, network, CPU temperatures, battery, disk I/O and processes on macOS and Windows, container detection on macOS/Windows hosts, VS Code and mobile (OpenChamber loads no extensions there).

@@ -1,4 +1,5 @@
 import {
+  BACKGROUND_INTERVAL_MS,
   busiestDisk,
   busiestGpu,
   DISK_INTERVAL_MS,
@@ -37,6 +38,10 @@ export type SamplerDeps = {
   gpu: GpuCollector;
   io: DiskIoCollector;
   disks: () => Promise<Disk[] | Unavailable>;
+  /** Keep measuring at a slow pace while no frame asks. */
+  background?: boolean;
+  /** Every reading, asked for or not. */
+  onSample?: (stats: Stats) => void;
 };
 
 type Source<T> = { value: T | Unavailable; lastGood: T | null; failures: number; retryAt: number };
@@ -87,13 +92,16 @@ const pushHistory = (history: (number | null)[], value: number | null): void => 
 export type Sampler = {
   /** Current snapshot. The first call starts sampling and waits for its first reading. */
   stats: () => Promise<Stats>;
+  /** Starts the slow pace, if `background` is set, before any frame asks. */
+  startBackground: () => void;
   stop: () => void;
+  /** True while a frame asks. */
   running: () => boolean;
 };
 
 export const createSampler = (deps: SamplerDeps): Sampler => {
   let generation = 0;
-  let active = false;
+  let mode: 'stopped' | 'background' | 'active' = 'stopped';
   let lastRequest = 0;
   let cancelTimer: (() => void) | null = null;
   let first: Promise<void> | null = null;
@@ -123,7 +131,7 @@ export const createSampler = (deps: SamplerDeps): Sampler => {
 
   const stop = () => {
     generation += 1;
-    active = false;
+    mode = 'stopped';
     first = null;
     cancelTimer?.();
     cancelTimer = null;
@@ -133,7 +141,8 @@ export const createSampler = (deps: SamplerDeps): Sampler => {
 
   const tick = async (current: number) => {
     const now = deps.now();
-    const readDisks = due(disks, now) && now >= disksDueAt;
+    const live = mode === 'active';
+    const readDisks = live && due(disks, now) && now >= disksDueAt;
     const [cpuResult, memoryResult, gpuResult, ioResult, diskResult] = await Promise.all([
       due(cpu, now) ? safely(deps.cpuMem.cpu) : null,
       due(memory, now) ? safely(deps.cpuMem.memory) : null,
@@ -152,9 +161,12 @@ export const createSampler = (deps: SamplerDeps): Sampler => {
       disksDueAt = settledAt + DISK_INTERVAL_MS;
     }
 
-    pushHistory(cpuHistory, cpu.value.status === 'ok' ? cpu.value.total : null);
-    pushHistory(gpuHistory, busiestGpu(gpu.value));
-    pushHistory(ioHistory, busiestDisk(io.value)?.busy ?? null);
+    // The short history has one point per `SAMPLE_INTERVAL_MS`; the slow pace has no place in it.
+    if (live) {
+      pushHistory(cpuHistory, cpu.value.status === 'ok' ? cpu.value.total : null);
+      pushHistory(gpuHistory, busiestGpu(gpu.value));
+      pushHistory(ioHistory, busiestDisk(io.value)?.busy ?? null);
+    }
     snapshot = {
       sampledAt: settledAt,
       environment: { platform: deps.platform, container: deps.container },
@@ -172,25 +184,27 @@ export const createSampler = (deps: SamplerDeps): Sampler => {
         gpuHistory,
       }),
     };
+    deps.onSample?.(snapshot);
   };
 
   const loop = (current: number) => {
     cancelTimer = deps.schedule(() => {
       cancelTimer = null;
       if (current !== generation) return;
-      // Nobody asked for a while: stop measuring and drop the history.
-      if (deps.now() - lastRequest >= IDLE_STOP_MS) {
+      // Nobody asked for a while: drop the short history and stop, or go on at the slow pace.
+      if (mode === 'active' && deps.now() - lastRequest >= IDLE_STOP_MS) {
         stop();
+        startBackground();
         return;
       }
       void tick(current).finally(() => {
         if (current === generation) loop(current);
       });
-    }, SAMPLE_INTERVAL_MS);
+    }, mode === 'active' ? SAMPLE_INTERVAL_MS : BACKGROUND_INTERVAL_MS);
   };
 
-  const start = (): Promise<void> => {
-    active = true;
+  const start = (next: 'background' | 'active'): Promise<void> => {
+    mode = next;
     const current = generation;
     return (async () => {
       await Promise.all([deps.cpuMem.prime(), deps.io.prime()].map((primed) => primed.catch(() => undefined)));
@@ -201,15 +215,23 @@ export const createSampler = (deps: SamplerDeps): Sampler => {
     })();
   };
 
+  const startBackground = () => {
+    if (deps.background && mode === 'stopped') void start('background');
+  };
+
   return {
     stats: async () => {
       lastRequest = deps.now();
-      if (!active) first = start();
+      if (mode !== 'active') {
+        if (mode === 'background') stop();
+        first = start('active');
+      }
       if (first) await first;
       if (!snapshot) throw new Error('Sampling stopped before the first reading.');
       return snapshot;
     },
+    startBackground,
     stop,
-    running: () => active,
+    running: () => mode === 'active',
   };
 };
