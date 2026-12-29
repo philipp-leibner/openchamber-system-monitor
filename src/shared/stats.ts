@@ -188,7 +188,7 @@ export const warningKey = (warnings: Warning[]): string =>
 
 export const diskPercent = (disk: Pick<Disk, 'used' | 'total'>): number => (disk.total > 0 ? (disk.used / disk.total) * 100 : 0);
 
-/** The fullest disk, which the compact status section shows. */
+/** The fullest disk, for views that show only one disk. */
 export const fullestDisk = (disks: DiskStats | Unavailable): Disk | null => {
   if (disks.status !== 'ok') return null;
   let fullest: Disk | null = null;

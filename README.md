@@ -11,7 +11,7 @@ An [OpenChamber](https://github.com/openchamber/openchamber) extension that show
 
 - **Rail panel**: CPU overall and per core with a two-minute chart and load average, memory and swap, every GPU with utilization and memory (NVIDIA: temperature and power), every disk.
 - **More on Linux**: disk activity (speed and busy time), I/O wait, the processes that use the most CPU and GPU memory, and charts of the last 24 hours.
-- **Work Status section**: compact bars for CPU, memory, the busiest GPU, the fullest disk and, on Linux, the busiest disk.
+- **Work Status section**: compact bars for CPU, memory, the busiest GPU, every local disk and, on Linux, the busiest disk. Network volumes are listed in the rail panel.
 - **Badge**: the rail icon counts active warnings, so you notice a full disk without opening anything.
 - **Containers**: inside a Linux container it shows the container's CPU and memory limits, marked as *Container*.
 - Follows the OpenChamber theme and language (all 13 OpenChamber locales).
