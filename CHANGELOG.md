@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 - 2026-12-29
 
-- Work Status: CPU and disk rows expand to show each logical CPU and every local filesystem. The collapsed disk row summarizes the fullest filesystem.
+- Work Status: CPU and disk rows now expand and collapse.
+- CPU details show every logical processor with live utilization. Disk details show every local filesystem, while the collapsed disk row summarizes the fullest filesystem.
+- Expanded views keep their state and scroll position during live updates and remain keyboard accessible.
 
 ## 1.1.0 - 2026-12-29
 

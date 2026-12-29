@@ -24,7 +24,7 @@ You need OpenChamber 2.7.0 or newer, on desktop or web. VS Code and mobile do no
 2. Paste `https://github.com/philipp-leibner/openchamber-system-monitor` and click **add**.
 3. Allow the local service when asked (see below for why).
 
-OpenChamber offers an **Update** button when a newer version is published here. To pin a version, add it to the URL: `…/openchamber-system-monitor#v1.1.0`.
+OpenChamber offers an **Update** button when a newer version is published here. To pin a version, add it to the URL: `…/openchamber-system-monitor#v1.2.0`.
 
 ## What it measures, and where
 
@@ -88,7 +88,7 @@ Install your working copy with **Settings → Extensions → add** and the folde
 
 ### Releases
 
-The current release is `1.1.0`. For future releases, update `package.json` and `CHANGELOG.md`, run `bun run check`, and commit the rebuilt `dist/`. Push a `vX.Y.Z` tag after the checks pass; CI also runs for `v*` tags. Create the GitHub release from the tagged commit.
+The current release is `1.2.0`. For future releases, update `package.json` and `CHANGELOG.md`, run `bun run check`, and commit the rebuilt `dist/`. Push a `vX.Y.Z` tag after the checks pass; CI also runs for `v*` tags. Create the GitHub release from the tagged commit.
 
 ## License
 
