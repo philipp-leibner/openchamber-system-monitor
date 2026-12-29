@@ -88,7 +88,7 @@ Install your working copy with **Settings → Extensions → add** and the folde
 
 ### Releases
 
-Version `1.1.0` is the current release candidate and has not been published yet. For a release, update `package.json` and `CHANGELOG.md`, run `bun run check`, and commit the rebuilt `dist/`. Push a `vX.Y.Z` tag after the checks pass; CI also runs for `v*` tags. Create the GitHub release from the tagged commit.
+The current release is `1.1.0`. For future releases, update `package.json` and `CHANGELOG.md`, run `bun run check`, and commit the rebuilt `dist/`. Push a `vX.Y.Z` tag after the checks pass; CI also runs for `v*` tags. Create the GitHub release from the tagged commit.
 
 ## License
 
