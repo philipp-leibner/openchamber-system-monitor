@@ -1,6 +1,6 @@
 # System Monitor for OpenChamber
 
-> **This project is no longer maintained.** The repository is archived and read-only. Existing installations keep working, but there will be no further updates.
+> **Independent continuation.** This project continues the MIT-licensed [original System Monitor](https://github.com/fuchs-alexander/openchamber-system-monitor), whose upstream was archived on 2026-12-28. It is maintained separately by Philipp Simon Leibner. The original copyright and license are retained; see [NOTICE.md](NOTICE.md).
 
 An [OpenChamber](https://github.com/openchamber/openchamber) extension that shows how busy the machine running OpenChamber is: CPU, memory, GPU and disks.
 
@@ -21,10 +21,10 @@ An [OpenChamber](https://github.com/openchamber/openchamber) extension that show
 You need OpenChamber 2.7.0 or newer, on desktop or web. VS Code and mobile do not load extensions.
 
 1. Open **Settings → Extensions**.
-2. Paste `https://github.com/fuchs-alexander/openchamber-system-monitor` and click **add**.
+2. Paste `https://github.com/philipp-leibner/openchamber-system-monitor` and click **add**.
 3. Allow the local service when asked (see below for why).
 
-OpenChamber offers an **Update** button when a newer version is published here. To pin a version, add it to the URL: `…/openchamber-system-monitor#v1.0.2`.
+OpenChamber offers an **Update** button when a newer version is published here. To pin a version, add it to the URL: `…/openchamber-system-monitor#v1.1.0`.
 
 ## What it measures, and where
 
@@ -86,6 +86,10 @@ Install your working copy with **Settings → Extensions → add** and the folde
 
 `dist/` is committed so that installing from the git URL works without a build step. See [AGENTS.md](AGENTS.md) for the layout and rules.
 
+### Releases
+
+Version `1.1.0` is the current release candidate and has not been published yet. For a release, update `package.json` and `CHANGELOG.md`, run `bun run check`, and commit the rebuilt `dist/`. Push a `vX.Y.Z` tag after the checks pass; CI also runs for `v*` tags. Create the GitHub release from the tagged commit.
+
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The original copyright and license notice are preserved. See [NOTICE.md](NOTICE.md) for the upstream attribution and the independent continuation.

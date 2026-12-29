@@ -1,6 +1,8 @@
 # Changelog
 
-## 1.1.0
+## 1.1.0 (unreleased)
+
+First independently maintained release candidate. The original MIT license and upstream attribution are retained; see `NOTICE.md`.
 
 Needs OpenChamber 2.7.0 or newer.
 
