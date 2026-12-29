@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Work Status: CPU and disk rows expand to show each logical CPU and every local filesystem. The collapsed disk row summarizes the fullest filesystem.
+
 ## 1.1.0 - 2026-12-29
 
 First independently maintained release. The original MIT license and upstream attribution are retained; see `NOTICE.md`.
